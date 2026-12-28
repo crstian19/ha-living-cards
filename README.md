@@ -1,2 +1,324 @@
-# ha-living-cards
-Animated Home Assistant dashboard cards that show what your home is doing
+# Living Cards
+
+Home Assistant dashboard cards that show what your home is doing. The drum fills with water while the washer runs, the blind on screen follows the real one, and the desk goes up when you do.
+
+![Washing machine, light panels and air fryer cards, animated](assets/animation.webp)
+
+- **One file, no dependencies.** No card-mod, no templates.
+- **Animations carry meaning.** A card moves when the device does. Everything stops with *reduce motion*.
+- **Made for phones.** Scrolling the page over a slider never moves your blinds.
+- **Light and dark**, in **English and Spanish**, following your Home Assistant settings.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/home-dark.webp">
+  <img alt="A dashboard made with every card" src="assets/home-light.webp">
+</picture>
+
+## Cards
+
+| Card | Type | For |
+|---|---|---|
+| [Appliance](#appliance) | `custom:living-appliance-card` | Washer, oven, air fryer or anything behind a smart plug |
+| [Heating](#heating) | `custom:living-heating-card` | Thermostats |
+| [Blind](#blind) | `custom:living-blind-card` | Blinds and shutters with a position |
+| [Air purifier](#air-purifier) | `custom:living-purifier-card` | Fans with presets, PM2.5 and filter life |
+| [Metric](#metric) | `custom:living-metric-card` | Temperature, humidity, CO₂ and PM2.5 |
+| [Presence](#presence) | `custom:living-presence-card` | Occupancy and motion sensors |
+| [Batteries](#batteries) | `custom:living-battery-card` | Every battery at home |
+| [Forecast](#forecast) | `custom:living-forecast-card` | Weather entities |
+| [Nanoleaf](#nanoleaf) | `custom:living-nanoleaf-card` | Triangle light panels |
+| [Standing desk](#standing-desk) | `custom:living-standing-desk-card` | Motorised desks |
+| [Dehumidifier orb](#dehumidifier-orb) | `custom:living-dehumidifier-orb` | An animated circle for your own card |
+
+## Installation
+
+Needs Home Assistant 2026.5 or newer.
+
+1. Copy [`dist/ha-living-cards.js`](dist/ha-living-cards.js) to `config/www/`.
+2. In **Settings → Dashboards → ⋮ → Resources**, add `/local/ha-living-cards.js?v=1` as a **JavaScript module**.
+3. Reload the browser. The cards appear in the card picker as *Living …*.
+
+After an update, raise the number after `?v=` so phones do not keep the old file.
+
+The repository already has the layout HACS expects, but HACS cannot install from a private repository.
+
+## Options for every card
+
+| Option | Default | Description |
+|---|---|---|
+| `name` | Depends on the card | Title of the card |
+| `language` | Language of the user | `en` or `es` |
+
+`name` does not apply to the forecast, to the orb or to the battery card, which uses `title`.
+
+## Appliance
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/appliance-dark.webp"><img alt="Appliance card: washing, cooking and finished" src="assets/appliance-light.webp"></picture>
+
+Works out cycles from the power history, so any smart plug with power and energy sensors will do. Both need a `state_class` so that Home Assistant keeps their statistics.
+
+```yaml
+type: custom:living-appliance-card
+name: Washing machine
+icon: mdi:washing-machine
+power_entity: sensor.washer_power
+energy_entity: sensor.washer_energy
+effect: wash
+running: Washing
+finished: Finished
+use: wash
+uses: washes
+tariff:
+  price: 0.21
+  cheap_price: 0.11
+  cheap_from: 0
+  cheap_to: 8
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `power_entity` | **Required** | Power sensor, in W |
+| `energy_entity` | **Required** | Total energy sensor |
+| `effect` | | `wash` (water level, spin and heat), `cook`, `water`, or empty for a gentle shake |
+| `threshold` | `5` | Watts from which the appliance counts as running |
+| `always_on` | `false` | For devices that never stop: hides the strip and the cycle count |
+| `icon` | `mdi:power-plug` | Icon inside the circle |
+| `running`, `finished` | *Running*, *Last used* | Texts of the status pill |
+| `use`, `uses` | *use*, *uses* | What a cycle is called |
+| `tariff` | | `price` per kWh, and optionally `cheap_price` between the hours `cheap_from` and `cheap_to`. Without it, costs are hidden |
+| `currency` | Currency of the home | ISO code, such as `EUR` |
+
+The `wash` effect heats above 1000 W, spins from 150 W and fills the drum according to how long your cycles usually last.
+
+## Heating
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/heating-dark.webp"><img alt="Heating card" src="assets/heating-light.webp" width="390"></picture>
+
+```yaml
+type: custom:living-heating-card
+entity: climate.home
+action_entity: sensor.boiler
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Climate entity, in °C |
+| `action_entity` | | Sensor whose state is `heating` while it heats. Adds the 24 h strip |
+| `icon` | `mdi:radiator` | Icon inside the circle |
+
+Quick taps on − and + are sent as a single order.
+
+## Blind
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/blind-dark.webp"><img alt="Blind cards at 65 % and 25 %" src="assets/blind-light.webp"></picture>
+
+```yaml
+type: custom:living-blind-card
+entity: cover.bedroom
+name: Bedroom blind
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Cover entity with a position |
+
+The window turns to night with `sun.sun`.
+
+## Air purifier
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/purifier-dark.webp"><img alt="Air purifier card" src="assets/purifier-light.webp" width="390"></picture>
+
+```yaml
+type: custom:living-purifier-card
+entity: fan.purifier
+pm_entity: sensor.purifier_pm25
+rpm_entity: sensor.purifier_motor_speed
+filter_entity: sensor.purifier_filter_life
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Fan entity |
+| `pm_entity` | | PM2.5 sensor. Sets the reading and the colour |
+| `rpm_entity` | | Motor speed. The icon turns faster with it |
+| `filter_entity` | | Filter life left, in % |
+| `auto_preset`, `silent_preset` | `Auto`, `Silent` | Names of those presets in your fan |
+
+## Metric
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/metric-dark.webp"><img alt="Temperature, humidity, CO₂ and particle cards" src="assets/metric-light.webp"></picture>
+
+```yaml
+type: custom:living-metric-card
+entity: sensor.office_co2
+kind: co2
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Sensor with a `state_class` |
+| `kind` | **Required** | `temperature` (°C), `humidity`, `co2` or `pm25` |
+| `icon` | Depends on `kind` | Icon next to the name |
+
+| `kind` | Verdicts |
+|---|---|
+| `temperature` | Cold < 18 ≤ Cool < 20 ≤ Comfortable < 25 ≤ Warm < 27 ≤ Hot |
+| `humidity` | Dry < 30 ≤ Fine ≤ 60 < Humid < 70 ≤ Very humid |
+| `co2` | Fresh air < 800 ≤ A bit stuffy < 1200 ≤ Open a window |
+| `pm25` | Very good ≤ 5 < Good ≤ 15 < Medium ≤ 50 < Poor ≤ 90 < Very poor ≤ 140 < Extremely poor |
+
+## Presence
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/presence-dark.webp"><img alt="Presence card" src="assets/presence-light.webp" width="390"></picture>
+
+```yaml
+type: custom:living-presence-card
+entity: binary_sensor.office_presence
+lux_entity: sensor.office_illuminance
+name: Office
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Binary sensor |
+| `lux_entity` | | Illuminance sensor |
+| `icon` | `mdi:motion-sensor` | Icon inside the circle |
+
+## Batteries
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/battery-dark.webp"><img alt="Battery card" src="assets/battery-light.webp" width="390"></picture>
+
+```yaml
+type: custom:living-battery-card
+title: Batteries to change
+only_below: 30
+entities:
+  - entity: sensor.door_battery
+    name: Front door
+    type: CR2032
+  - entity: sensor.motion_battery
+    name: Hall motion
+    type: AAA
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entities` | **Required** | List of `entity`, `name` and, if you like, the battery `type` to buy |
+| `title` | *Batteries* | Title of the card |
+| `only_below` | | Shows only the batteries at or below this level |
+
+## Forecast
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/forecast-dark.webp"><img alt="Forecast card" src="assets/forecast-light.webp" width="390"></picture>
+
+```yaml
+type: custom:living-forecast-card
+entity: weather.home
+days: 5
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Weather entity with daily or hourly forecasts |
+| `days` | `5` | Days to show |
+
+## Nanoleaf
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/nanoleaf-dark.webp"><img alt="Nanoleaf cards with two scenes and off" src="assets/nanoleaf-light.webp"></picture>
+
+```yaml
+type: custom:living-nanoleaf-card
+entity: light.panels
+favorites: [Northern Lights, Sundown, Ocean]
+layout:
+  - [2, 0, true]
+  - [2, 1, false]
+  - [1, 1, true]
+  - [1, 2, false]
+  - [4.5, 0.5, false]
+  - [3.5, 0.5, true]
+  - [3.5, 1.5, false]
+  - [2.5, 1.5, true]
+  - [2.5, 2.5, false]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Light entity |
+| `layout` | A hexagon | The panels on your wall, see below |
+| `favorites` | Some built-in scenes | Scenes to list first |
+
+Each panel in `layout` is `[column, row, points_up]`. One column is half the side of a triangle and one row is its height, so neighbours in a row are one column apart and point in opposite directions. Halves are allowed for strips that are shifted, like the ones in the picture. Without the third value, a panel points up when column + row is even.
+
+The colours of the built-in scenes are close to the real ones, not exact. Other scenes get a palette of their own.
+
+## Standing desk
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/standing-desk-dark.webp"><img alt="Standing desk card, standing and sitting" src="assets/standing-desk-light.webp"></picture>
+
+```yaml
+type: custom:living-standing-desk-card
+entity: cover.desk
+height_entity: sensor.desk_height
+min_height: 62
+max_height: 127
+presets:
+  - name: Sit
+    height: 72.5
+  - name: Stand
+    height: 113
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Cover entity with a position |
+| `height_entity` | **Required** | Height sensor, in cm |
+| `min_height`, `max_height` | **Required** | Heights at 0 % and 100 %. Presets depend on them, so measure your desk |
+| `presets` | | Up to two buttons per row, with `name` and `height` |
+| `standing_from` | `95` | Height from which it counts as standing |
+| `sitting_entity`, `standing_entity` | | Sensors with the hours of today |
+
+The arrows move the desk only while you hold them. A preset moves it with one tap, so check that nothing is in the way.
+
+## Dehumidifier orb
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/dehumidifier-orb-dark.webp"><img alt="Orb while drying, drying clothes, idle and with a full tank" src="assets/dehumidifier-orb-light.webp" width="460"></picture>
+
+Only the circle, to place inside another card. The water level is the humidity of the room.
+
+```yaml
+type: custom:living-dehumidifier-orb
+entity: humidifier.living_room
+power_entity: sensor.dehumidifier_power
+tank_entity: binary_sensor.dehumidifier_tank_full
+clothes_entity: input_boolean.drying_clothes
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Humidifier entity |
+| `power_entity` | | Power sensor, to tell drying from idling |
+| `threshold` | `100` | Watts from which it is drying |
+| `tank_entity` | | On when the tank is full |
+| `clothes_entity` | | On while drying clothes |
+| `icon` | `mdi:air-humidifier` | Icon inside the circle |
+
+## Development
+
+Needs [Bun](https://bun.sh).
+
+```bash
+bun install
+bunx lefthook install
+bun run demo          # a made-up home on http://127.0.0.1:4173
+bun run check         # lint, unit tests, build and browser tests
+bun run screenshots   # renders assets/ again, needs ffmpeg
+```
+
+Run `bun run build` before a commit: `dist/` is part of the repository because Home Assistant loads it from there. The demo takes `?theme=dark`, `?lang=es`, `?night` and `?only=washer,blind`.
+
+To add a language, copy the `en` block in [`src/i18n.js`](src/i18n.js). A test checks that nothing is missing.
+
+## Credits
+
+The look was inspired by [HA Animated Cards](https://github.com/Anashost/HA-Animated-cards) by Anashost. The code here was written from scratch. Icons are from [Material Design Icons](https://pictogrammers.com/library/mdi/).
