@@ -33,6 +33,7 @@ describe('cycles', () => {
 describe('appliance', () => {
   const tariff = { cheap_from: 12, cheap_to: 18, cheap_price: 0.09, price: 0.165 };
   test.each([[11, 0.165], [12, 0.09], [17, 0.09], [18, 0.165]])('one kWh at %d h costs %d', (hour, price) => expect(costOf([{ start: new Date(2026, 11, 5, hour).getTime(), change: 1 }], tariff)).toBe(price));
+  test.each([[21, 0.3], [22, 0.1], [0, 0.1], [7, 0.1], [8, 0.3]])('a cheap period over midnight: %d h costs %d', (hour, price) => expect(costOf([{ start: new Date(2026, 11, 5, hour).getTime(), change: 1 }], { cheap_from: 22, cheap_to: 8, cheap_price: 0.1, price: 0.3 })).toBe(price));
   test('live energy adds growth and ignores resets and missing readings', () => {
     const hours = [{ start: 0, change: 1, state: 10 }];
     expect(withLive(hours, 10.5, 9).at(-1)).toEqual({ start: 9, change: 0.5 });

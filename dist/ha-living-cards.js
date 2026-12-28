@@ -434,15 +434,18 @@
   input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)} input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)}`;
 
   // src/cards/appliance.js
+  var UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1e6, Wh: 0.001, kWh: 1, MWh: 1000, MJ: 1 / 3.6, GJ: 1000 / 3.6 };
+  var reading = (st) => parseFloat(st?.state) * (UNITS[st?.attributes?.unit_of_measurement] ?? 1);
   function costOf(hours, tariff) {
     return hours.reduce((sum, h) => {
       const hour = new Date(h.start).getHours();
-      const cheap = hour >= tariff.cheap_from && hour < tariff.cheap_to;
+      const { cheap_from: from, cheap_to: to } = tariff;
+      const cheap = from <= to ? hour >= from && hour < to : hour >= from || hour < to;
       return sum + (h.change || 0) * (cheap ? tariff.cheap_price : tariff.price);
     }, 0);
   }
-  function withLive(hours, reading, now) {
-    const last = hours[hours.length - 1], extra = reading - last?.state;
+  function withLive(hours, meter, now) {
+    const last = hours[hours.length - 1], extra = meter - last?.state;
     return extra > 0 ? [...hours, { start: now, change: extra }] : hours;
   }
   function phaseOf(effect, watts, { lost, active, always, doneAgo }) {
@@ -511,20 +514,25 @@
       this._error = !data;
     }
     forget() {
-      this._cycles = this._energy = this._peak = undefined;
+      this._cycles = this._energy = this._peak = this._live = undefined;
+      this._wasOn = false;
       this._error = false;
     }
     render() {
       const c = this._config, st = this._hass.states[c.power_entity], now = Date.now();
-      const w = parseFloat(st?.state), lost = Number.isNaN(w), on = !lost && w >= c.threshold;
+      const w = reading(st), lost = Number.isNaN(w), on = !lost && w >= c.threshold;
       const cycles = (this._cycles || []).map((x) => ({ ...x }));
+      if (on && !(this._live && now - this._live.b < 5 * 60000) && !this._wasOn)
+        this._live = { a: Math.min(now - 60000, Date.parse(st.last_changed)) };
+      if (on || this._wasOn)
+        this._live.b = now;
+      this._wasOn = on;
       let last = cycles[cycles.length - 1];
-      const recent = last && now - last.b <= 15 * 60000;
-      if (on) {
-        if (recent)
-          last.b = now;
+      if (this._live && (!last || this._live.b > last.b)) {
+        if (last && this._live.a - last.b <= 15 * 60000)
+          last.b = this._live.b;
         else
-          cycles.push(last = { a: Math.min(now - 60000, Date.parse(st.last_changed)), b: now });
+          cycles.push(last = { ...this._live });
       }
       const pause = !on && !lost && last && now - last.b < 5 * 60000;
       const active = on || pause;
@@ -548,7 +556,7 @@
       const kwh = (list) => list.reduce((n, x) => n + (x.change || 0), 0);
       const midnight = new Date(now);
       midnight.setHours(0, 0, 0, 0);
-      const all = withLive(this._energy || [], parseFloat(this._hass.states[c.energy_entity]?.state), now), today = all.filter((x) => x.start >= midnight.getTime());
+      const all = withLive(this._energy || [], reading(this._hass.states[c.energy_entity]), now), today = all.filter((x) => x.start >= midnight.getTime());
       const cell = (k, v, s) => `<div><span>${k}</span><b>${v}</b><span>${s}</span></div>`;
       const energy = (k, l) => cell(k, this._energy ? `${this.i.nf(kwh(l), kwh(l) < 10 ? 2 : 1)} kWh` : "–", this._energy && c.tariff ? this.i.money(costOf(l, c.tariff), c.currency) : "");
       let cells = energy(t("today"), today) + energy(t("month"), all);
@@ -646,9 +654,17 @@
     return Math.hypot(dx, dy) < 8 || Math.abs(dx) > Math.abs(dy) * 1.5;
   }
   function bindRange(range, { preview, commit, reset }) {
-    let g = null;
+    let g = null, changed = false;
     range.onclick = (e) => e.stopPropagation();
+    const settle = () => setTimeout(() => {
+      if (!changed) {
+        g = null;
+        reset();
+      }
+    }, 150);
     range.onpointerdown = (e) => {
+      changed = false;
+      addEventListener("pointerup", settle, { once: true, capture: true });
       g = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, dx: 0, dy: 0, off: false };
     };
     range.onpointermove = (e) => {
@@ -658,6 +674,7 @@
       }
     };
     range.onpointercancel = () => {
+      removeEventListener("pointerup", settle, { capture: true });
       if (g) {
         g.off = true;
         const mine = g;
@@ -674,6 +691,7 @@
         preview(Number(range.value));
     };
     range.onchange = () => {
+      changed = true;
       const value = Number(range.value), mine = g;
       setTimeout(() => {
         if (mine && !touchIntent(mine.dx, mine.dy, mine.off))
@@ -932,9 +950,18 @@
       this._subs = ["daily", "hourly"].map((type) => this._hass.connection.subscribeMessage((m) => receive(type, m.forecast), { type: "weather/subscribe_forecast", forecast_type: type, entity_id: this._config.entity }).catch((err) => {
         console.warn("living-forecast-card: subscription failed", err);
         receive(type, []);
+        this._again();
       }));
     }
+    _again() {
+      clearTimeout(this._retry);
+      this._retry = setTimeout(() => {
+        this._stop();
+        this._start();
+      }, 30000);
+    }
     _stop() {
+      clearTimeout(this._retry);
       this._subs?.forEach((p) => p.then((off) => off?.()));
       this._subs = null;
     }
@@ -959,9 +986,9 @@
   }
 
   // src/cards/heating.js
-  function stepTarget(value, delta, min, max) {
-    const n = delta > 0 ? Math.floor(value * 2 + 0.000001) + 1 : Math.ceil(value * 2 - 0.000001) - 1;
-    return Math.min(max, Math.max(min, n / 2));
+  function stepTarget(value, delta, min, max, step = 0.5) {
+    const n = delta > 0 ? Math.floor(value / step + 0.000001) + 1 : Math.ceil(value / step - 0.000001) - 1;
+    return Math.min(max, Math.max(min, n * step));
   }
   var HEATING_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px}
@@ -995,7 +1022,7 @@
     build() {
       const t = this.i.t, c = this._config, root = this.shadowRoot;
       root.innerHTML = `<style>${STYLE}${ORB_STYLE}${HEATING_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
-      <div class="main"><div><div class="name">${esc(c.name ?? t("heating_name"))}</div><div class="w"><span class="num"></span><small>°C</small></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div>
+      <div class="main"><div><div class="name">${esc(c.name ?? t("heating_name"))}</div><div class="w"><span class="num"></span><small></small></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div>
       <div class="strip"></div><div class="ctl"><div class="set"><button class="less" aria-label="${t("lower")}"><ha-icon icon="mdi:minus"></ha-icon></button><div><span>${t("target")}</span><b></b></div><button class="more" aria-label="${t("raise")}"><ha-icon icon="mdi:plus"></ha-icon></button></div>
       <button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button></div></ha-card>`;
       root.querySelector("ha-card").onclick = () => this.more(c.entity);
@@ -1004,9 +1031,15 @@
       root.querySelector(".more").onclick = () => this._step(1);
       root.querySelector(".pow").onclick = () => this._hass.callService("climate", "set_hvac_mode", { hvac_mode: this._hass.states[c.entity].state === "off" ? "heat" : "off" }, { entity_id: c.entity });
     }
+    _unit() {
+      return this._hass.config?.unit_system?.temperature || "°C";
+    }
     _step(delta) {
       const at = this._hass.states[this._config.entity].attributes;
-      this._pending = stepTarget(this._pending ?? at.temperature, delta, at.min_temp, at.max_temp);
+      const from = this._pending ?? at.temperature;
+      if (typeof from !== "number")
+        return;
+      this._pending = stepTarget(from, delta, at.min_temp, at.max_temp, at.target_temp_step || (this._unit() === "°F" ? 1 : 0.5));
       this.render();
       clearTimeout(this._send);
       this._send = setTimeout(() => {
@@ -1033,7 +1066,7 @@
       const since = heating && act ? Date.parse(act.last_changed) : 0;
       const text = lost ? t("offline") : at.window_open && on ? t("window_open") : heating ? `${t("heating")}${since ? ` · ${t("since", { time: this.i.hm(since) })} (${this.i.dur(now - since)})` : ""}` : on ? t("heating_ready") : t("off");
       const num = (v) => typeof v === "number" ? this.i.nf(v, 1) : "–";
-      const v = { cls: `${lost ? "lost" : heating ? "on" : on ? "ready" : "off"} p-${phase}`, phase, text, now: num(at.current_temperature), target: `${num(target)}°`, hum: at.current_humidity ? `${t("humidity")} ${this.i.nf(at.current_humidity, 0)} %` : "", disabled: !on, strip: c.action_entity ? this.i.strip(clip(this._periods, now), now, this._periods ? t("heating_for") : null) : "" };
+      const v = { cls: `${lost ? "lost" : heating ? "on" : on ? "ready" : "off"} p-${phase}`, phase, text, now: num(at.current_temperature), target: `${num(target)}°`, hum: at.current_humidity ? `${t("humidity")} ${this.i.nf(at.current_humidity, 0)} %` : "", disabled: !on || typeof target !== "number", strip: c.action_entity ? this.i.strip(clip(this._periods, now), now, this._periods ? t("heating_for") : null) : "" };
       const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
       if (o.cls !== v.cls) {
         $("ha-card").className = v.cls;
@@ -1043,6 +1076,7 @@
         $(".pill").textContent = v.text;
       if (o.now !== v.now)
         $(".num").textContent = v.now;
+      $(".w small").textContent = this._unit();
       if (o.hum !== v.hum)
         $(".hum").textContent = v.hum;
       if (o.target !== v.target)
@@ -1080,7 +1114,7 @@
   var RED = "229,57,53";
   var pick = (v, bands) => Number.isNaN(v) ? ["no_data", "158,158,158"] : bands.find(([max]) => v < max).slice(1);
   var METRICS = {
-    temperature: { icon: "mdi:thermometer", digits: 1, unit: "°C", level: (v) => pick(v, [[18, "m_cold", BLUE], [20, "m_cool", "0,172,193"], [25, "m_comfortable", GREEN], [27, "m_warm", AMBER], [Infinity, "m_hot", RED]]) },
+    temperature: { icon: "mdi:thermometer", digits: 1, unit: "°C", level: (v, unit) => pick(unit === "°F" ? (v - 32) * 5 / 9 : v, [[18, "m_cold", BLUE], [20, "m_cool", "0,172,193"], [25, "m_comfortable", GREEN], [27, "m_warm", AMBER], [Infinity, "m_hot", RED]]) },
     humidity: { icon: "mdi:water-percent", digits: 0, unit: "%", level: (v) => pick(v, [[30, "m_dry", AMBER], [60.5, "m_fine", "0,150,190"], [70, "m_humid", AMBER], [Infinity, "m_very_humid", RED]]) },
     co2: { icon: "mdi:molecule-co2", digits: 0, unit: "ppm", level: (v) => pick(v, [[800, "m_fresh_air", GREEN], [1200, "m_stuffy", AMBER], [Infinity, "m_ventilate", RED]]) },
     pm25: { icon: "mdi:blur", digits: 0, unit: "µg/m³", level: airQuality }
@@ -1121,7 +1155,7 @@
     build() {
       const t = this.i.t, c = this._config, root = this.shadowRoot;
       root.innerHTML = `<style>${STYLE}${METRIC_STYLE}</style><ha-card><div class="glow"></div><div class="head"><div class="dot"><ha-icon icon="${esc(c.icon ?? METRICS[c.kind].icon)}"></ha-icon></div><div class="name">${esc(c.name ?? t(c.kind))}</div></div>
-      <div class="w"><span class="num"></span><small>${METRICS[c.kind].unit}</small></div><div class="pill"></div><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></ha-card>`;
+      <div class="w"><span class="num"></span><small></small></div><div class="pill"></div><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></ha-card>`;
       root.querySelector("ha-card").onclick = () => this.more(c.entity);
     }
     async load() {
@@ -1136,13 +1170,14 @@
       this.shadowRoot.querySelector(".a").setAttribute("d", line && `${line}L200,46L0,46Z`);
     }
     render() {
-      const m = METRICS[this._config.kind], n = parseFloat(this._hass.states[this._config.entity]?.state), [text, color] = m.level(n);
-      const card = this.shadowRoot.querySelector("ha-card"), num = Number.isNaN(n) ? "–" : this.i.nf(n, m.digits), key = [num, text].join();
+      const m = METRICS[this._config.kind], n = parseFloat(this._hass.states[this._config.entity]?.state), unit = this._config.kind === "temperature" && this._hass.states[this._config.entity]?.attributes?.unit_of_measurement || m.unit, [text, color] = m.level(n, unit);
+      const card = this.shadowRoot.querySelector("ha-card"), num = Number.isNaN(n) ? "–" : this.i.nf(n, m.digits), key = [num, text, unit].join();
       if (this._shown === key)
         return;
       this._shown = key;
       card.className = Number.isNaN(n) ? "lost" : "on";
       card.style.setProperty("--c", color);
+      this.shadowRoot.querySelector(".w small").textContent = unit;
       this.shadowRoot.querySelector(".num").textContent = num;
       this.shadowRoot.querySelector(".pill").textContent = this.i.t(text);
     }

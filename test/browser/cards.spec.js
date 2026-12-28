@@ -118,6 +118,84 @@ test('the desk moves only while a button is held', async ({ page }) => {
   expect(await calls(page)).toEqual([['cover.open_cover', {}], ['cover.stop_cover', {}]]);
 });
 
+test('dragging a slider away and back does not freeze the card', async ({ page }) => {
+  await open(page, 'only=blind,panels');
+  for (const [id, entity, attributes, selector, text] of [['blind', 'cover.bedroom', { current_position: 10 }, '.num', '10'], ['panels', 'light.panels', { brightness: 26 }, '.lum b', '10 %']]) {
+    const box = await card(page, id).locator('input').boundingBox(), value = Number(await card(page, id).locator('input').inputValue());
+    const x = box.x + 11 + ((box.width - 22) * value) / 100, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 4 });
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    expect(await calls(page)).toEqual([]);
+    await page.evaluate(([e, a]) => window.setState(e, null, a), [entity, attributes]);
+    await expect(card(page, id).locator(selector)).toHaveText(text);
+  }
+});
+
+test('readings in kW and Wh are converted', async ({ page }) => {
+  await open(page, 'only=washer');
+  await page.evaluate(() => { window.setState('sensor.washer_energy', '312400', { unit_of_measurement: 'Wh' }); window.setState('sensor.washer_power', '0.42', { unit_of_measurement: 'kW' }); });
+  await expect(card(page, 'washer').locator('.num')).toHaveText('420');
+  await expect(card(page, 'washer').locator('.pill')).toContainText('Washing');
+  const month = await card(page, 'washer').locator('.cells div:nth-child(2) b').innerText();
+  expect(parseFloat(month.replace(',', ''))).toBeLessThan(50);
+});
+
+test('a short dip in power is not the end of a cycle', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 17, 16, 40) });
+  await open(page, 'only=washer_done');
+  const power = (w) => page.evaluate((v) => window.setState('sensor.washer_done_power', v), String(w)), pill = card(page, 'washer_done').locator('.pill');
+  await expect(pill).toContainText('Finished today');
+  await power(420);
+  await expect(pill).toContainText('Washing');
+  await page.clock.fastForward(4 * 60e3);
+  await power(2);
+  await expect(pill).toContainText('Washing');
+  await page.clock.fastForward(6 * 60e3);
+  await power(1);
+  await expect(pill).toContainText('Finished today');
+});
+
+test('a thermostat without a single target cannot be stepped', async ({ page }) => {
+  await open(page, 'only=heating');
+  await page.evaluate(() => window.setState('climate.home', 'heat_cool', { temperature: null }));
+  await expect(card(page, 'heating').locator('.set button:enabled')).toHaveCount(0);
+  await expect(card(page, 'heating').locator('.pow')).toBeEnabled();
+});
+
+test('a forecast that fails at first is retried', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 17, 16, 40) });
+  await page.goto('/?only=forecast');
+  const forecast = card(page, 'forecast');
+  await expect(forecast.locator('.days')).toBeVisible();
+  await page.evaluate(() => {
+    const c = document.querySelector('[data-scene=forecast]'), good = c._hass.connection;
+    let failed = 0;
+    c.hass = { ...c._hass, connection: { subscribeMessage: (...x) => (failed++ < 2 ? Promise.reject(new Error('starting')) : good.subscribeMessage(...x)) } };
+    c.setConfig({ entity: 'weather.home' });
+  });
+  await expect(forecast.locator('.wait')).toHaveText('No forecast');
+  await page.clock.fastForward(31e3);
+  await expect(forecast.locator('.days')).toBeVisible();
+});
+
+test('Fahrenheit homes get their unit and the right verdict', async ({ page }) => {
+  await open(page, 'only=temperature,heating');
+  await page.evaluate(() => {
+    window.setState('sensor.temperature', '70', { unit_of_measurement: '°F' });
+    const c = document.querySelector('[data-scene=heating]');
+    c.hass = { ...c._hass, config: { unit_system: { temperature: '°F' } }, states: { ...c._hass.states, 'climate.home': { ...c._hass.states['climate.home'], attributes: { current_temperature: 68, temperature: 70, min_temp: 45, max_temp: 86 } } } };
+  });
+  await expect(card(page, 'temperature').locator('.w')).toHaveText('70.0°F');
+  await expect(card(page, 'temperature').locator('.pill')).toHaveText('Comfortable');
+  await expect(card(page, 'heating').locator('.w')).toHaveText('68.0°F');
+  await card(page, 'heating').locator('.more').click();
+  await expect(card(page, 'heating').locator('.set b')).toHaveText('71.0°');
+});
+
 test('a power reading does not restart the animations', async ({ page }) => {
   await open(page, 'only=washer');
   const same = await page.evaluate(() => {

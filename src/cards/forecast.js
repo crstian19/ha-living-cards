@@ -44,9 +44,11 @@ export class ForecastCard extends LivingCard {
     const receive = (type, forecast) => { data[type] = forecast || []; if (data === this._data) this.render(); };
     this._subs = ['daily', 'hourly'].map((type) => this._hass.connection
       .subscribeMessage((m) => receive(type, m.forecast), { type: 'weather/subscribe_forecast', forecast_type: type, entity_id: this._config.entity })
-      .catch((err) => { console.warn('living-forecast-card: subscription failed', err); receive(type, []); }));
+      .catch((err) => { console.warn('living-forecast-card: subscription failed', err); receive(type, []); this._again(); }));
   }
-  _stop() { this._subs?.forEach((p) => p.then((off) => off?.())); this._subs = null; }
+  // The weather entity may not exist yet while Home Assistant starts.
+  _again() { clearTimeout(this._retry); this._retry = setTimeout(() => { this._stop(); this._start(); }, 30e3); }
+  _stop() { clearTimeout(this._retry); this._subs?.forEach((p) => p.then((off) => off?.())); this._subs = null; }
   render() {
     if (!this._data?.daily && !this._data?.hourly) return;
     const now = Date.now(), wet = (x) => x.precipitation >= 0.1, next = upcoming(this._data.hourly || [], now), week = (this._data.daily || []).slice(0, this._config.days);

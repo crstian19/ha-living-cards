@@ -6,7 +6,7 @@ import { STYLE } from '../styles.js';
 const BLUE = '33,150,243', GREEN = '67,160,71', AMBER = '214,140,0', RED = '229,57,53';
 const pick = (v, bands) => (Number.isNaN(v) ? ['no_data', '158,158,158'] : bands.find(([max]) => v < max).slice(1));
 export const METRICS = {
-  temperature: { icon: 'mdi:thermometer', digits: 1, unit: '°C', level: (v) => pick(v, [[18, 'm_cold', BLUE], [20, 'm_cool', '0,172,193'], [25, 'm_comfortable', GREEN], [27, 'm_warm', AMBER], [Infinity, 'm_hot', RED]]) },
+  temperature: { icon: 'mdi:thermometer', digits: 1, unit: '°C', level: (v, unit) => pick(unit === '°F' ? ((v - 32) * 5) / 9 : v, [[18, 'm_cold', BLUE], [20, 'm_cool', '0,172,193'], [25, 'm_comfortable', GREEN], [27, 'm_warm', AMBER], [Infinity, 'm_hot', RED]]) },
   humidity: { icon: 'mdi:water-percent', digits: 0, unit: '%', level: (v) => pick(v, [[30, 'm_dry', AMBER], [60.5, 'm_fine', '0,150,190'], [70, 'm_humid', AMBER], [Infinity, 'm_very_humid', RED]]) },
   co2: { icon: 'mdi:molecule-co2', digits: 0, unit: 'ppm', level: (v) => pick(v, [[800, 'm_fresh_air', GREEN], [1200, 'm_stuffy', AMBER], [Infinity, 'm_ventilate', RED]]) },
   pm25: { icon: 'mdi:blur', digits: 0, unit: 'µg/m³', level: airQuality },
@@ -39,7 +39,7 @@ export class MetricCard extends LivingCard {
   build() {
     const t = this.i.t, c = this._config, root = this.shadowRoot;
     root.innerHTML = `<style>${STYLE}${METRIC_STYLE}</style><ha-card><div class="glow"></div><div class="head"><div class="dot"><ha-icon icon="${esc(c.icon ?? METRICS[c.kind].icon)}"></ha-icon></div><div class="name">${esc(c.name ?? t(c.kind))}</div></div>
-      <div class="w"><span class="num"></span><small>${METRICS[c.kind].unit}</small></div><div class="pill"></div><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></ha-card>`;
+      <div class="w"><span class="num"></span><small></small></div><div class="pill"></div><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></ha-card>`;
     root.querySelector('ha-card').onclick = () => this.more(c.entity);
   }
   async load() {
@@ -53,10 +53,11 @@ export class MetricCard extends LivingCard {
     this.shadowRoot.querySelector('.a').setAttribute('d', line && `${line}L200,46L0,46Z`);
   }
   render() {
-    const m = METRICS[this._config.kind], n = parseFloat(this._hass.states[this._config.entity]?.state), [text, color] = m.level(n);
-    const card = this.shadowRoot.querySelector('ha-card'), num = Number.isNaN(n) ? '–' : this.i.nf(n, m.digits), key = [num, text].join();
+    const m = METRICS[this._config.kind], n = parseFloat(this._hass.states[this._config.entity]?.state), unit = (this._config.kind === 'temperature' && this._hass.states[this._config.entity]?.attributes?.unit_of_measurement) || m.unit, [text, color] = m.level(n, unit);
+    const card = this.shadowRoot.querySelector('ha-card'), num = Number.isNaN(n) ? '–' : this.i.nf(n, m.digits), key = [num, text, unit].join();
     if (this._shown === key) return;
     this._shown = key; card.className = Number.isNaN(n) ? 'lost' : 'on'; card.style.setProperty('--c', color);
+    this.shadowRoot.querySelector('.w small').textContent = unit;
     this.shadowRoot.querySelector('.num').textContent = num; this.shadowRoot.querySelector('.pill').textContent = this.i.t(text);
   }
 }

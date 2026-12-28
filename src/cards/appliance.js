@@ -2,17 +2,22 @@ import { LivingCard, esc } from '../base.js';
 import { DAY, findCycles } from '../history.js';
 import { COLORS, ORB_STYLE, STYLE, orbHtml } from '../styles.js';
 
+// Live readings come in the unit of the entity; statistics are already in W and kWh.
+const UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1e6, Wh: 0.001, kWh: 1, MWh: 1000, MJ: 1 / 3.6, GJ: 1000 / 3.6 };
+const reading = (st) => parseFloat(st?.state) * (UNITS[st?.attributes?.unit_of_measurement] ?? 1);
+
 export function costOf(hours, tariff) {
   return hours.reduce((sum, h) => {
     const hour = new Date(h.start).getHours();
-    const cheap = hour >= tariff.cheap_from && hour < tariff.cheap_to;
+    const { cheap_from: from, cheap_to: to } = tariff;
+    const cheap = from <= to ? hour >= from && hour < to : hour >= from || hour < to;
     return sum + (h.change || 0) * (cheap ? tariff.cheap_price : tariff.price);
   }, 0);
 }
 
 // Hourly statistics lag behind; the meter reading covers the time since the last closed hour.
-export function withLive(hours, reading, now) {
-  const last = hours[hours.length - 1], extra = reading - last?.state;
+export function withLive(hours, meter, now) {
+  const last = hours[hours.length - 1], extra = meter - last?.state;
   return extra > 0 ? [...hours, { start: now, change: extra }] : hours;
 }
 
@@ -65,15 +70,18 @@ export class ApplianceCard extends LivingCard {
     return { cycles: findCycles(power, threshold), energy };
   }
   loaded(data) { this._cycles = data?.cycles ?? this._cycles; this._energy = data?.energy ?? this._energy; this._error = !data; }
-  forget() { this._cycles = this._energy = this._peak = undefined; this._error = false; }
+  forget() { this._cycles = this._energy = this._peak = this._live = undefined; this._wasOn = false; this._error = false; }
   render() {
     const c = this._config, st = this._hass.states[c.power_entity], now = Date.now();
-    const w = parseFloat(st?.state), lost = Number.isNaN(w), on = !lost && w >= c.threshold;
+    const w = reading(st), lost = Number.isNaN(w), on = !lost && w >= c.threshold;
     const cycles = (this._cycles || []).map((x) => ({ ...x }));
+    // Statistics arrive minutes late, so the cycle seen live is remembered here until they include it.
+    if (on && !(this._live && now - this._live.b < 5 * 60e3) && !this._wasOn) this._live = { a: Math.min(now - 60e3, Date.parse(st.last_changed)) };
+    if (on || this._wasOn) this._live.b = now;
+    this._wasOn = on;
     let last = cycles[cycles.length - 1];
-    const recent = last && now - last.b <= 15 * 60e3;
-    if (on) {
-      if (recent) last.b = now; else cycles.push((last = { a: Math.min(now - 60e3, Date.parse(st.last_changed)), b: now }));
+    if (this._live && (!last || this._live.b > last.b)) {
+      if (last && this._live.a - last.b <= 15 * 60e3) last.b = this._live.b; else cycles.push((last = { ...this._live }));
     }
     // Short dips below the threshold during a cycle are not the end of it.
     const pause = !on && !lost && last && now - last.b < 5 * 60e3;
@@ -88,7 +96,7 @@ export class ApplianceCard extends LivingCard {
     else text = last ? `${c.finished ?? t('last_used')} ${this.i.when(last.b, now)}` : t('unused_week');
     const kwh = (list) => list.reduce((n, x) => n + (x.change || 0), 0);
     const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
-    const all = withLive(this._energy || [], parseFloat(this._hass.states[c.energy_entity]?.state), now), today = all.filter((x) => x.start >= midnight.getTime());
+    const all = withLive(this._energy || [], reading(this._hass.states[c.energy_entity]), now), today = all.filter((x) => x.start >= midnight.getTime());
     const cell = (k, v, s) => `<div><span>${k}</span><b>${v}</b><span>${s}</span></div>`;
     const energy = (k, l) => cell(k, this._energy ? `${this.i.nf(kwh(l), kwh(l) < 10 ? 2 : 1)} kWh` : '–', this._energy && c.tariff ? this.i.money(costOf(l, c.tariff), c.currency) : '');
     let cells = energy(t('today'), today) + energy(t('month'), all);

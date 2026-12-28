@@ -85,7 +85,7 @@ tariff:
 | `icon` | `mdi:power-plug` | Icon inside the circle |
 | `running`, `finished` | *Running*, *Last used* | Texts of the status pill |
 | `use`, `uses` | *use*, *uses* | What a cycle is called |
-| `tariff` | | `price` per kWh, and optionally `cheap_price` between the hours `cheap_from` and `cheap_to`. Without it, costs are hidden |
+| `tariff` | | `price` per kWh, and optionally `cheap_price` between the hours `cheap_from` and `cheap_to`, which may cross midnight. Without it, costs are hidden |
 | `currency` | Currency of the home | ISO code, such as `EUR` |
 
 The `wash` effect heats above 1000 W, spins from 150 W and fills the drum according to how long your cycles usually last.
@@ -102,7 +102,7 @@ action_entity: sensor.boiler
 
 | Option | Default | Description |
 |---|---|---|
-| `entity` | **Required** | Climate entity, in °C |
+| `entity` | **Required** | Climate entity |
 | `action_entity` | | Sensor whose state is `heating` while it heats. Adds the 24 h strip |
 | `icon` | `mdi:radiator` | Icon inside the circle |
 
@@ -157,8 +157,10 @@ kind: co2
 | Option | Default | Description |
 |---|---|---|
 | `entity` | **Required** | Sensor with a `state_class` |
-| `kind` | **Required** | `temperature` (°C), `humidity`, `co2` or `pm25` |
+| `kind` | **Required** | `temperature` (°C or °F), `humidity`, `co2` or `pm25` |
 | `icon` | Depends on `kind` | Icon next to the name |
+
+Temperatures in °F are converted before the verdict:
 
 | `kind` | Verdicts |
 |---|---|
