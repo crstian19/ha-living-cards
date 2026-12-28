@@ -1,0 +1,21 @@
+{
+  "name": "ha-living-cards",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/index.js --outfile dist/ha-living-cards.js --format iife --target browser",
+    "lint": "biome lint --error-on-warnings",
+    "test": "bun test test/unit",
+    "test:browser": "playwright test",
+    "demo": "bun scripts/serve.js",
+    "screenshots": "bun run build && bun scripts/screenshots.js",
+    "check": "bun run lint && bun run test && bun run build && bun run test:browser"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@mdi/js": "7.4.47",
+    "@playwright/test": "1.66.1",
+    "lefthook": "2.3.3"
+  }
+}

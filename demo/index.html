@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living Cards demo</title>
+<style>
+  :root{--primary-text-color:#1c1c1e;--card-background-color:#fff;--page:#eef0f5;--shadow:0 1px 3px rgba(20,25,40,.14);color-scheme:light}
+  :root[data-theme=dark]{--primary-text-color:#e6e7ea;--card-background-color:#1c1d22;--page:#111217;--shadow:none;color-scheme:dark}
+  body{margin:0;background:var(--page);color:var(--primary-text-color);font-family:Roboto,"Noto Sans",system-ui,sans-serif;font-size:14px;line-height:20px}
+  #home{columns:340px;column-gap:12px;padding:12px 12px 0;box-sizing:border-box} #home>*{break-inside:avoid;margin-bottom:12px}
+  #home.grid{display:grid;gap:12px;padding:12px;align-items:start} #home.grid>*{margin:0}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0} .cell{min-width:0}
+  .orbs{display:flex;justify-content:space-around;padding:20px;border-radius:24px;background:var(--card-background-color);box-shadow:var(--shadow);overflow:hidden} .orbs>*{width:76px}
+</style>
+</head>
+<body><div id="home"></div><script type="module" src="./home.js"></script></body>
+</html>

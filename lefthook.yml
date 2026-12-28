@@ -1,0 +1,26 @@
+pre-commit:
+  parallel: true
+  commands:
+    gitleaks:
+      run: gitleaks protect --staged --redact
+    lint:
+      glob: "*.{js,json}"
+      run: bun run lint
+    test:
+      run: bun run test
+
+commit-msg:
+  commands:
+    conventional-and-english:
+      run: |
+        # Only people sign commits: no tool or bot attribution, on every message (merges included)
+        if grep -iE '^co-authored-by:.*(noreply|\[bot\])' "{1}" | grep -qviE '@users\.noreply\.github\.com' || grep -qiE 'generated (with|by) |🤖' "{1}"; then
+          echo "✖ Remove the tool attribution from the commit message."; exit 1
+        fi
+        subject=$(head -1 "{1}")
+        case "$subject" in Merge*|Revert*|fixup!*|squash!*) exit 0 ;; esac
+        echo "$subject" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/ -]+\))?!?: .+' \
+          || { echo "✖ Commit must be Conventional Commits: type(scope): subject"; exit 1; }
+        if grep -vE '^(#|Co-authored-by:|Signed-off-by:)' "{1}" | grep -qiE '[áéíóúñ¿¡]|\b(añade|arregla|corrige|elimina|actualiza|cambia|mejora|quita|sube|prueba|fichero|también|porque|desde|según|aquí|para|los|las|del|una|que)\b'; then
+          echo "✖ Commit looks Spanish — commit messages must be in English."; exit 1
+        fi

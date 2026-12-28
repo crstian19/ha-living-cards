@@ -1,0 +1,1661 @@
+(() => {
+  // src/history.js
+  var BUCKET = 5 * 60000;
+  var DAY = 24 * 3600000;
+  var REFRESH_MS = 5 * 60000;
+  function findCycles(buckets, threshold, gap = 10 * 60000) {
+    const out = [];
+    for (const b of buckets) {
+      if (!(b.max >= threshold))
+        continue;
+      const last = out[out.length - 1];
+      if (last && b.start - last.b <= gap)
+        last.b = b.start + BUCKET;
+      else
+        out.push({ a: b.start, b: b.start + BUCKET });
+    }
+    return out;
+  }
+  function periodsOf(history, value, end) {
+    const out = [];
+    history.forEach((p, i) => {
+      if (p.s === value) {
+        const a = p.lu * 1000, b = i + 1 < history.length ? history[i + 1].lu * 1000 : end, last = out[out.length - 1];
+        if (last && last.b === a)
+          last.b = b;
+        else
+          out.push({ a, b });
+      }
+    });
+    return out;
+  }
+  async function dayPeriods(hass, id, value) {
+    const end = Date.now(), h = await hass.callWS({ type: "history/history_during_period", start_time: new Date(end - DAY).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true });
+    return periodsOf(h[id] || [], value, Infinity);
+  }
+  var clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));
+
+  // src/i18n.js
+  var STRINGS = {
+    en: {
+      offline: "Offline",
+      on: "On",
+      off: "Off",
+      toggle: "Turn on or off",
+      since: "since {time}",
+      since_when: "Since {time}",
+      no_data: "No data",
+      today: "Today",
+      tomorrow: "Tomorrow",
+      month: "This month",
+      week: "7 days",
+      today_at: "today at {time}",
+      yesterday_at: "yesterday at {time}",
+      last_24h: "Last 24 h",
+      unused: "not used",
+      raise: "Raise",
+      lower: "Lower",
+      stop: "Stop",
+      hold_raise: "Raise, press and hold",
+      hold_lower: "Lower, press and hold",
+      going_up: "Going up…",
+      going_down: "Going down…",
+      position: "Position",
+      appliance: "Appliance",
+      running: "Running",
+      running_for: "running",
+      idle: "Idle",
+      no_history: "no history",
+      no_power: "No power draw",
+      last_used: "Last used",
+      unused_week: "Not used in 7 days",
+      use: "use",
+      uses: "uses",
+      heating_name: "Heating",
+      heating: "Heating",
+      heating_for: "heating",
+      heating_ready: "On · at temperature",
+      window_open: "Window open · paused",
+      humidity: "Humidity",
+      target: "Target",
+      batteries: "Batteries",
+      batteries_low: "{n} low",
+      batteries_ok: "All good",
+      loading_forecast: "Loading forecast…",
+      no_forecast: "No forecast",
+      blind: "Blind",
+      blind_closed: "Closed",
+      blind_open: "Fully open",
+      blind_mostly_open: "Mostly open",
+      blind_mostly_closed: "Mostly closed",
+      blind_half: "Half open",
+      moving_to: "Moving to {n} %",
+      purifier: "Air purifier",
+      auto: "Auto",
+      silent: "Silent",
+      manual: "Manual",
+      on_for: "on",
+      filter: "Filter",
+      filter_left: "{n} % left",
+      filter_replace: "{n} % · replace it",
+      air: "Air",
+      q_very_good: "Very good",
+      q_good: "Good",
+      q_medium: "Medium",
+      q_poor: "Poor",
+      q_very_poor: "Very poor",
+      q_extremely_poor: "Extremely poor",
+      temperature: "Temperature",
+      co2: "CO₂",
+      pm25: "Particles",
+      m_cold: "Cold",
+      m_cool: "Cool",
+      m_comfortable: "Comfortable",
+      m_warm: "Warm",
+      m_hot: "Hot",
+      m_dry: "Dry",
+      m_fine: "Fine",
+      m_humid: "Humid",
+      m_very_humid: "Very humid",
+      m_fresh_air: "Fresh air",
+      m_stuffy: "A bit stuffy",
+      m_ventilate: "Open a window",
+      presence: "Presence",
+      occupied: "Occupied",
+      empty: "Empty",
+      occupied_for: "occupied",
+      light: "Light",
+      brightness: "Brightness",
+      external: "External control",
+      solid: "Solid color",
+      warm_white: "Warm white",
+      cool_white: "Cool white",
+      red: "Red",
+      green: "Green",
+      blue: "Blue",
+      purple: "Purple",
+      desk: "Desk",
+      standing: "Standing",
+      sitting: "Sitting",
+      standing_today: "Standing today",
+      sitting_today: "Sitting today"
+    },
+    es: {
+      offline: "Sin conexión",
+      on: "Encendido",
+      off: "Apagado",
+      toggle: "Encender o apagar",
+      since: "desde {time}",
+      since_when: "Desde {time}",
+      no_data: "Sin datos",
+      today: "Hoy",
+      tomorrow: "Mañana",
+      month: "Este mes",
+      week: "7 días",
+      today_at: "hoy a las {time}",
+      yesterday_at: "ayer a las {time}",
+      last_24h: "Últimas 24 h",
+      unused: "sin usar",
+      raise: "Subir",
+      lower: "Bajar",
+      stop: "Parar",
+      hold_raise: "Subir, mantener pulsado",
+      hold_lower: "Bajar, mantener pulsado",
+      going_up: "Subiendo…",
+      going_down: "Bajando…",
+      position: "Posición",
+      appliance: "Electrodoméstico",
+      running: "En marcha",
+      running_for: "en marcha",
+      idle: "En reposo",
+      no_history: "sin historial",
+      no_power: "Sin consumo",
+      last_used: "Último uso",
+      unused_week: "Sin usar en 7 días",
+      use: "uso",
+      uses: "usos",
+      heating_name: "Calefacción",
+      heating: "Calentando",
+      heating_for: "calentando",
+      heating_ready: "Encendida · ya en temperatura",
+      window_open: "Ventana abierta · en pausa",
+      humidity: "Humedad",
+      target: "Objetivo",
+      batteries: "Baterías",
+      batteries_low: "Bajas: {n}",
+      batteries_ok: "Todas bien",
+      loading_forecast: "Cargando previsión…",
+      no_forecast: "Sin previsión",
+      blind: "Persiana",
+      blind_closed: "Cerrada",
+      blind_open: "Abierta del todo",
+      blind_mostly_open: "Casi abierta",
+      blind_mostly_closed: "Casi cerrada",
+      blind_half: "A media altura",
+      moving_to: "Yendo al {n} %",
+      purifier: "Purificador",
+      auto: "Automático",
+      silent: "Silencio",
+      manual: "Manual",
+      on_for: "encendido",
+      filter: "Filtro",
+      filter_left: "queda {n} %",
+      filter_replace: "{n} % · cámbialo",
+      air: "Aire",
+      q_very_good: "Muy bueno",
+      q_good: "Bueno",
+      q_medium: "Regular",
+      q_poor: "Malo",
+      q_very_poor: "Muy malo",
+      q_extremely_poor: "Pésimo",
+      temperature: "Temperatura",
+      co2: "CO₂",
+      pm25: "Partículas",
+      m_cold: "Frío",
+      m_cool: "Fresco",
+      m_comfortable: "Agradable",
+      m_warm: "Calor",
+      m_hot: "Mucho calor",
+      m_dry: "Seco",
+      m_fine: "Bien",
+      m_humid: "Húmedo",
+      m_very_humid: "Muy húmedo",
+      m_fresh_air: "Aire fresco",
+      m_stuffy: "Algo cargado",
+      m_ventilate: "Toca ventilar",
+      presence: "Presencia",
+      occupied: "Hay alguien",
+      empty: "Vacío",
+      occupied_for: "con gente",
+      light: "Luz",
+      brightness: "Brillo",
+      external: "Modo externo",
+      solid: "Color fijo",
+      warm_white: "Cálido",
+      cool_white: "Frío",
+      red: "Rojo",
+      green: "Verde",
+      blue: "Azul",
+      purple: "Morado",
+      desk: "Mesa",
+      standing: "De pie",
+      sitting: "Sentado",
+      standing_today: "De pie hoy",
+      sitting_today: "Sentado hoy"
+    }
+  };
+  var localeKey = (config, hass) => `${config.language || hass.locale?.language || hass.language || "en"}|${hass.locale?.time_format || "language"}`;
+  function translator(key, currency = "EUR") {
+    const [lang, clock] = key.split("|");
+    const strings = STRINGS[lang.split("-")[0]] || STRINGS.en;
+    const locale = strings === STRINGS.en && !lang.startsWith("en") ? "en" : lang;
+    const time = { hour: "2-digit", minute: "2-digit", ...clock === "24" ? { hourCycle: "h23" } : clock === "12" ? { hour12: true } : {} };
+    const t = (id, vars = {}) => (strings[id] ?? STRINGS.en[id] ?? id).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+    const nf = (n, d) => n.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+    const hm = (ts) => new Date(ts).toLocaleTimeString(locale, time).replace(/^0(?=.*[ap]\.?\s?m)/i, "");
+    const dur = (ms) => {
+      const m = Math.max(1, Math.round(ms / 60000));
+      return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
+    };
+    const when = (ts, now = Date.now(), short = false) => {
+      const midnight = new Date(now);
+      midnight.setHours(0, 0, 0, 0);
+      if (ts >= midnight.getTime())
+        return short ? hm(ts) : t("today_at", { time: hm(ts) });
+      midnight.setDate(midnight.getDate() - 1);
+      if (ts >= midnight.getTime())
+        return t("yesterday_at", { time: hm(ts) });
+      return `${new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" })}, ${hm(ts)}`;
+    };
+    const day = (iso, now = Date.now()) => {
+      const d = new Date(iso), next = new Date(now);
+      next.setDate(next.getDate() + 1);
+      if (d.toDateString() === new Date(now).toDateString())
+        return t("today");
+      if (d.toDateString() === next.toDateString())
+        return t("tomorrow");
+      const n = d.toLocaleDateString(locale, { weekday: "short" }).replace(".", "");
+      return n[0].toUpperCase() + n.slice(1);
+    };
+    const money = (n, code) => n.toLocaleString(locale, { style: "currency", currency: code || currency });
+    const strip = (cycles, now, verb) => {
+      const start = now - DAY, pct = (x) => (Math.max(x, start) - start) / DAY * 100;
+      const recent = cycles.filter((x) => x.b > start), ms = recent.reduce((n, x) => n + x.b - Math.max(x.a, start), 0);
+      const bars = recent.map((x) => `<i style="left:${pct(x.a)}%;width:${pct(x.b) - pct(x.a)}%"></i>`).join("");
+      let ticks = "";
+      const d = new Date(start);
+      d.setMinutes(0, 0, 0);
+      for (d.setHours(d.getHours() + 1);d.getTime() < now; d.setHours(d.getHours() + 1)) {
+        const x = pct(d.getTime());
+        if (d.getHours() % 3 === 0 && x > 2 && x < 98)
+          ticks += `<span style="left:${x}%">${String(d.getHours()).padStart(2, "0")}h</span>`;
+      }
+      return `<div class="top"><span>${t("last_24h")}</span><span>${verb === null ? "" : ms ? `${verb} ${dur(ms)}` : t("unused")}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
+    };
+    return { key, t, nf, hm, dur, when, day, money, strip };
+  }
+
+  // src/base.js
+  var esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  class LivingCard extends (globalThis.HTMLElement || class {
+  }) {
+    setConfig(config) {
+      this._config = this.parse(config);
+      if (!this.shadowRoot)
+        this.attachShadow({ mode: "open" });
+      this.forget();
+      this.i = null;
+      if (this._hass)
+        this.hass = this._hass;
+    }
+    parse(config) {
+      if (config.entity === undefined)
+        throw new Error("entity is required");
+      return { ...config };
+    }
+    set hass(hass) {
+      const key = localeKey(this._config, hass);
+      let old = this._hass?.states;
+      this._hass = hass;
+      if (this.i?.key !== key) {
+        this.i = translator(key, hass.config?.currency);
+        this._shown = {};
+        this._last = 0;
+        old = undefined;
+        this.build();
+      }
+      if (old)
+        this.changed(old);
+      if (this.load && (!this._last || this.reload(old)))
+        this._refresh();
+      if (!old || this.watched().some((e) => old[e] !== hass.states[e]))
+        this.render();
+    }
+    connectedCallback() {
+      if (!this.load)
+        return;
+      clearInterval(this._timer);
+      this._timer = setInterval(() => this._refresh(), REFRESH_MS);
+      if (this.i && Date.now() - this._last > REFRESH_MS)
+        this._refresh();
+    }
+    disconnectedCallback() {
+      clearInterval(this._timer);
+    }
+    async _refresh() {
+      if (!this.i)
+        return;
+      const seq = this._seq = (this._seq || 0) + 1;
+      this._last = Date.now();
+      let data;
+      try {
+        data = await this.load();
+      } catch (err) {
+        console.warn(`${this.localName}: history request failed`, err);
+      }
+      if (seq !== this._seq || !this.i)
+        return;
+      this.loaded(data);
+      this.render();
+    }
+    watched() {
+      return [this._config.entity];
+    }
+    reload() {
+      return false;
+    }
+    changed() {}
+    forget() {}
+    getGridOptions() {
+      return { columns: 12, rows: "auto" };
+    }
+    call(domain, service, data = {}) {
+      this._hass.callService(domain, service, data, { entity_id: this._config.entity });
+    }
+    more(entityId) {
+      this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+    }
+  }
+
+  // src/styles.js
+  var COLORS = { heat: "255,112,67", wash: "33,150,243", spin: "0,188,212", cook: "255,120,30", water: "3,169,244", run: "76,175,80", done: "76,175,80", off: "158,158,158", lost: "219,68,55", dry: "33,150,243", idle: "255,152,0", clothes: "171,71,188", full: "219,68,55", warm: "255,112,67", ready: "255,152,0" };
+  var orbHtml = (icon) => `<div class="orb"><div class="water"></div><div class="fx"><i></i><i></i><i></i><i></i><i></i></div><ha-icon icon="${icon}"></ha-icon></div>`;
+  var ORB_STYLE = `
+  .orb{position:relative;flex:none;width:76px;height:76px;border-radius:50%;overflow:hidden;isolation:isolate;background:rgba(127,127,127,.1);box-shadow:inset 0 0 0 1px rgba(127,127,127,.22);transition:box-shadow .6s}
+  .on .orb,.p-done .orb{box-shadow:inset 0 0 0 2px rgba(var(--c),.65)}
+  .orb ha-icon{position:absolute;inset:0;margin:auto;width:42px;height:42px;display:flex;align-items:center;justify-content:center;--mdc-icon-size:42px;color:#9e9e9e;opacity:.7;transform-origin:50% 55%;transition:color .6s}
+  .on ha-icon,.p-done ha-icon{color:var(--primary-text-color);opacity:1}
+  .water{position:absolute;left:-60%;width:220%;height:220%;top:calc(100% - var(--level));border-radius:41%;background:rgba(var(--c),.5);opacity:0;transition:top 1s ease,opacity .6s,background .6s}
+  .fx{position:absolute;inset:0;pointer-events:none} .fx i{position:absolute;display:block;opacity:0}
+  .p-wash .water,.p-heat .water,.p-spin .water,.p-water .water{opacity:1;animation:turn 5s linear infinite}
+  .p-water .water{animation-duration:11s} .p-spin .water{animation-duration:1.4s}
+  .p-wash ha-icon,.p-heat ha-icon{animation:rock 1.5s ease-in-out infinite}
+  .p-spin ha-icon{animation:rattle .22s linear infinite}
+  .p-spin .orb::after{content:'';position:absolute;inset:5px;border-radius:50%;border:3px solid transparent;border-top-color:rgb(var(--c));border-bottom-color:rgba(var(--c),.45);animation:turn .7s linear infinite}
+  .p-wash .fx i,.p-heat .fx i,.p-water .fx i{bottom:3px;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(var(--c),.55);animation:rise 2.2s ease-in infinite}
+  .p-water .fx i{animation-duration:4.5s} .p-heat .fx i{animation-duration:1.3s}
+  .fx i:nth-child(1){left:22%} .fx i:nth-child(2){left:42%;animation-delay:.5s!important;scale:.7} .fx i:nth-child(3){left:60%;animation-delay:1s!important} .fx i:nth-child(4){left:74%;animation-delay:.3s!important;scale:.6} .fx i:nth-child(5){left:32%;animation-delay:1.4s!important;scale:.8}
+  .p-cook .orb{background:radial-gradient(circle at 50% 105%,rgba(255,60,0,.75),rgba(var(--c),.38) 45%,transparent 78%),rgba(127,127,127,.1);animation:ember 1.3s ease-in-out infinite alternate}
+  .p-cook ha-icon{animation:shake .5s ease-in-out infinite}
+  .p-cook .fx i{bottom:6px;width:5px;height:24px;border-radius:5px;background:linear-gradient(0deg,transparent,rgba(255,190,120,.95),transparent);animation:steam 1.8s ease-out infinite}
+  .p-warm .orb{background:radial-gradient(circle at 50% 105%,rgba(255,60,0,.6),rgba(var(--c),.32) 50%,transparent 80%),rgba(127,127,127,.1);animation:ember 2.6s ease-in-out infinite alternate}
+  .p-warm .fx i{bottom:6px;width:5px;height:24px;border-radius:5px;background:linear-gradient(0deg,transparent,rgba(255,150,80,.95),transparent);animation:steam 2.8s ease-out infinite}
+  .p-run ha-icon{animation:shake 1.2s ease-in-out infinite}
+  .p-done .water{opacity:.45} .p-done .orb{animation:breathe 4s ease-in-out infinite}
+  @keyframes turn{to{transform:rotate(360deg)}}
+  @keyframes rock{0%,100%{transform:rotate(0)}25%{transform:rotate(9deg) translateY(-2px)}75%{transform:rotate(-9deg) translateY(2px)}}
+  @keyframes rattle{0%,100%{transform:translate(0,0)}25%{transform:translate(1.5px,-1.5px) rotate(2deg)}50%{transform:translate(-1.5px,1px)}75%{transform:translate(1px,1.5px) rotate(-2deg)}}
+  @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(3deg) translateY(-1px)}75%{transform:rotate(-3deg) translateY(1px)}}
+  @keyframes rise{0%{transform:translateY(6px);opacity:0}25%{opacity:1}85%{opacity:.9}100%{transform:translateY(calc(var(--rise,20px) * -1));opacity:0}}
+  @keyframes steam{0%{transform:translateY(12px) scaleY(.6);opacity:0}40%{opacity:.95}100%{transform:translateY(-46px) scaleY(1.2);opacity:0}}
+  @keyframes ember{from{box-shadow:inset 0 0 0 2px rgba(var(--c),.5),inset 0 -8px 16px rgba(255,60,0,.25)}to{box-shadow:inset 0 0 0 2px rgba(var(--c),.95),inset 0 -16px 26px rgba(255,60,0,.65)}}
+  @keyframes breathe{50%{opacity:.55}}
+  @keyframes blink{50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
+  var STYLE = `
+  ha-card{position:relative;padding:16px 20px;cursor:pointer;overflow:hidden;color:var(--primary-text-color);--c:158,158,158;--level:0%}
+  ha-card>*{position:relative}
+  .glow{position:absolute!important;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;background:radial-gradient(circle at calc(100% - 58px) 82px,rgba(var(--c),.28),transparent 62%)}
+  .on .glow{opacity:1;animation:breathe 4s ease-in-out infinite} .p-done .glow{opacity:.6}
+  .pill{display:inline-flex;align-items:center;gap:7px;max-width:100%;box-sizing:border-box;padding:4px 11px;border-radius:20px;font-size:12px;font-weight:600;background:rgba(var(--c),.16);transition:background .6s}
+  .pill::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:rgb(var(--c))}
+  .on .pill::before{animation:blink 1.6s ease-in-out infinite}
+  .main{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 12px}
+  .name{font-size:14px;font-weight:500} .w{font-size:2.6em;line-height:1.15;font-weight:700;opacity:.4;white-space:nowrap} .on .w{opacity:1} .w small{font-size:.45em;margin-left:4px}
+  .top{display:flex;justify-content:space-between;font-size:12px;opacity:.75;margin-bottom:5px}
+  .bar{position:relative;height:14px;border-radius:7px;overflow:hidden;background:rgba(127,127,127,.16)} .bar i{position:absolute;top:0;bottom:0;min-width:2px;background:#4caf50}
+  .ticks{position:relative;height:14px;margin:3px 0 10px;font-size:10px;opacity:.6} .ticks span{position:absolute;transform:translateX(-50%)}
+  .cells{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px} .cells div{display:flex;flex-direction:column;align-items:center;padding:7px 4px;border-radius:12px;background:rgba(127,127,127,.09)}
+  .cells b{font-size:14px;white-space:nowrap} .cells span{font-size:11px;opacity:.7}`;
+  var RANGE_STYLE = `
+  input{-webkit-appearance:none;appearance:none;width:100%;margin:0;height:28px;background:none;cursor:pointer;touch-action:pan-y;outline-offset:2px}
+  input::-webkit-slider-runnable-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))} input::-moz-range-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))}
+  input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)} input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)}`;
+
+  // src/cards/appliance.js
+  var UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1e6, Wh: 0.001, kWh: 1, MWh: 1000, MJ: 1 / 3.6, GJ: 1000 / 3.6 };
+  var reading = (st) => parseFloat(st?.state) * (UNITS[st?.attributes?.unit_of_measurement] ?? 1);
+  function costOf(hours, tariff) {
+    return hours.reduce((sum, h) => {
+      const hour = new Date(h.start).getHours();
+      const { cheap_from: from, cheap_to: to } = tariff;
+      const cheap = from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+      return sum + (h.change || 0) * (cheap ? tariff.cheap_price : tariff.price);
+    }, 0);
+  }
+  function withLive(hours, meter, now) {
+    const last = hours[hours.length - 1], extra = meter - last?.state;
+    return extra > 0 ? [...hours, { start: now, change: extra }] : hours;
+  }
+  function phaseOf(effect, watts, { lost, active, always, doneAgo }) {
+    if (lost)
+      return "lost";
+    if (always)
+      return watts > 0 ? effect === "water" ? "water" : "run" : "off";
+    if (active) {
+      if (effect === "wash")
+        return watts >= 1000 ? "heat" : watts >= 150 ? "spin" : "wash";
+      return effect === "cook" ? "cook" : "run";
+    }
+    return doneAgo < 60 * 60000 ? "done" : "off";
+  }
+  function levelOf(cycles, elapsed) {
+    const past = cycles.slice(0, -1).map((c) => c.b - c.a).filter((d) => d > 20 * 60000).sort((a, b) => a - b);
+    const usual = past[Math.floor(past.length / 2)] || 90 * 60000;
+    return Math.round(Math.min(90, Math.max(18, elapsed / usual * 100)));
+  }
+  var riseOf = (level) => Math.max(4, Math.round(level / 100 * 76 - 10));
+
+  class ApplianceCard extends LivingCard {
+    static getStubConfig() {
+      return { power_entity: "", energy_entity: "" };
+    }
+    parse(config) {
+      if (config.power_entity === undefined || config.energy_entity === undefined)
+        throw new Error("power_entity and energy_entity are required");
+      if (config.tariff && typeof config.tariff.price !== "number")
+        throw new Error("tariff.price must be a number");
+      const tariff = config.tariff && { cheap_from: 0, cheap_to: 0, cheap_price: config.tariff.price, ...config.tariff };
+      return { icon: "mdi:power-plug", threshold: 5, always_on: false, effect: "", ...config, tariff };
+    }
+    watched() {
+      return [this._config.power_entity];
+    }
+    getCardSize() {
+      return this._config?.always_on ? 3 : 4;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? this.i.t("appliance"))}</div><div class="w"><span class="num"></span><small>W</small></div></div>${orbHtml(esc(c.icon))}</div>
+      <div class="strip"></div><div class="cells"></div></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.power_entity);
+    }
+    async load() {
+      const { power_entity: p, energy_entity: e, threshold } = this._config, now = Date.now();
+      const month = new Date(now);
+      month.setDate(1);
+      month.setHours(0, 0, 0, 0);
+      const stats = (id, start, period, types) => this._hass.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: new Date(start).toISOString(),
+        statistic_ids: [id],
+        period,
+        types,
+        units: { energy: "kWh", power: "W" }
+      }).then((r) => r[id] || []);
+      const [power, energy] = await Promise.all([stats(p, now - 7 * DAY, "5minute", ["max"]), stats(e, month, "hour", ["change", "state"])]);
+      return { cycles: findCycles(power, threshold), energy };
+    }
+    loaded(data) {
+      this._cycles = data?.cycles ?? this._cycles;
+      this._energy = data?.energy ?? this._energy;
+      this._error = !data;
+    }
+    forget() {
+      this._cycles = this._energy = this._peak = this._live = undefined;
+      this._wasOn = false;
+      this._error = false;
+    }
+    render() {
+      const c = this._config, st = this._hass.states[c.power_entity], now = Date.now();
+      const w = reading(st), lost = Number.isNaN(w), on = !lost && w >= c.threshold;
+      const cycles = (this._cycles || []).map((x) => ({ ...x }));
+      if (on && !(this._live && now - this._live.b < 5 * 60000) && !this._wasOn)
+        this._live = { a: Math.min(now - 60000, Date.parse(st.last_changed)) };
+      if (on || this._wasOn)
+        this._live.b = now;
+      this._wasOn = on;
+      let last = cycles[cycles.length - 1];
+      if (this._live && (!last || this._live.b > last.b)) {
+        if (last && this._live.a - last.b <= 15 * 60000)
+          last.b = this._live.b;
+        else
+          cycles.push(last = { ...this._live });
+      }
+      const pause = !on && !lost && last && now - last.b < 5 * 60000;
+      const active = on || pause;
+      const t = this.i.t, running = c.running ?? t("running");
+      let state = "off", text;
+      if (lost) {
+        state = "lost";
+        text = t("offline");
+      } else if (c.always_on) {
+        state = w > 0 ? "on" : "off";
+        text = w > 0 ? running : t("no_power");
+      } else if (active) {
+        state = "on";
+        text = `${running} · ${t("since", { time: this.i.hm(last.a) })} (${this.i.dur(now - last.a)})`;
+      } else if (this._error)
+        text = `${t("idle")} · ${t("no_history")}`;
+      else if (!this._cycles)
+        text = t("idle");
+      else
+        text = last ? `${c.finished ?? t("last_used")} ${this.i.when(last.b, now)}` : t("unused_week");
+      const kwh = (list) => list.reduce((n, x) => n + (x.change || 0), 0);
+      const midnight = new Date(now);
+      midnight.setHours(0, 0, 0, 0);
+      const all = withLive(this._energy || [], reading(this._hass.states[c.energy_entity]), now), today = all.filter((x) => x.start >= midnight.getTime());
+      const cell = (k, v, s) => `<div><span>${k}</span><b>${v}</b><span>${s}</span></div>`;
+      const energy = (k, l) => cell(k, this._energy ? `${this.i.nf(kwh(l), kwh(l) < 10 ? 2 : 1)} kWh` : "–", this._energy && c.tariff ? this.i.money(costOf(l, c.tariff), c.currency) : "");
+      let cells = energy(t("today"), today) + energy(t("month"), all);
+      if (!c.always_on)
+        cells += cell(t("week"), this._cycles ? cycles.length : "–", esc(cycles.length === 1 ? c.use ?? t("use") : c.uses ?? t("uses")));
+      const strip = c.always_on ? "" : this.i.strip(cycles, now, !this._cycles ? null : t("running_for"));
+      if (!lost && (!this._peak || w >= this._peak.w || now - this._peak.t > 20000))
+        this._peak = { w, t: now };
+      const phase = phaseOf(c.effect, lost ? 0 : this._peak.w, { lost, active, always: c.always_on, doneAgo: last ? now - last.b : Infinity });
+      const level = phase === "water" ? 55 : phase === "done" ? 100 : active && c.effect === "wash" ? levelOf(cycles, now - last.a) : 0;
+      this._paint({ state, phase, level, text, watts: lost ? "–" : this.i.nf(w, 0), strip, cells });
+    }
+    _paint(v) {
+      const root = this.shadowRoot, card = root.querySelector("ha-card"), old = this._shown;
+      if (old.state !== v.state || old.phase !== v.phase) {
+        card.className = `${v.state} p-${v.phase}`;
+        card.style.setProperty("--c", COLORS[v.phase]);
+      }
+      if (old.level !== v.level) {
+        card.style.setProperty("--level", `${v.level}%`);
+        card.style.setProperty("--rise", `${riseOf(v.level)}px`);
+      }
+      if (old.text !== v.text)
+        root.querySelector(".pill").textContent = v.text;
+      if (old.watts !== v.watts)
+        root.querySelector(".num").textContent = v.watts;
+      if (old.strip !== v.strip)
+        root.querySelector(".strip").innerHTML = v.strip;
+      if (old.cells !== v.cells)
+        root.querySelector(".cells").innerHTML = v.cells;
+      this._shown = v;
+    }
+  }
+
+  // src/cards/battery.js
+  var batteryColor = (level) => level <= 20 ? "229,57,53" : level <= 30 ? "251,140,0" : level <= 50 ? "192,176,20" : "67,160,71";
+  function sortBatteries(list, below) {
+    const known = list.filter((x) => !Number.isNaN(x.level) && (below === undefined || x.level <= below)).sort((a, b) => a.level - b.level);
+    return below === undefined ? [...known, ...list.filter((x) => Number.isNaN(x.level))] : known;
+  }
+  var STYLE2 = `
+  ha-card{padding:16px;color:var(--primary-text-color)} .head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:500}
+  .pill{padding:4px 11px;border-radius:20px;font-size:12px;font-weight:600;background:rgba(var(--p),.18);white-space:nowrap}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:12px} .grid:empty{display:none}
+  .b{display:flex;align-items:center;gap:10px;min-width:0;padding:8px;border-radius:14px;background:rgba(127,127,127,.09);cursor:pointer}
+  .cell{position:relative;flex:none;width:26px;height:42px;margin-top:4px} .cell::before{content:'';position:absolute;top:-4px;left:8px;width:10px;height:4px;border-radius:2px 2px 0 0;background:rgba(var(--c),.8)}
+  .in{position:absolute;inset:0;border-radius:7px;overflow:hidden;isolation:isolate;box-shadow:inset 0 0 0 2px rgba(var(--c),.8);background:rgba(var(--c),.1)}
+  .liq{position:absolute;left:-75%;width:250%;height:160%;top:calc(100% - var(--l));border-radius:42%;background:rgba(var(--c),.75);animation:turn 9s linear infinite}
+  .low .cell{animation:pulse 2s ease-in-out infinite}
+  .t{min-width:0} .t div{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .t b{font-size:16px;line-height:1.2} .t span{font-size:10.5px;opacity:.65;margin-left:5px}
+  @keyframes turn{to{transform:rotate(360deg)}} @keyframes pulse{50%{opacity:.45}}
+  @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important}}`;
+
+  class BatteryCard extends LivingCard {
+    static getStubConfig(hass) {
+      const found = Object.values(hass.states).filter((s) => s.attributes.device_class === "battery" && s.entity_id.startsWith("sensor.")).slice(0, 6);
+      return { entities: found.map((s) => ({ entity: s.entity_id, name: s.attributes.friendly_name })) };
+    }
+    parse(config) {
+      if (!Array.isArray(config.entities))
+        throw new Error("entities is required");
+      return { ...config };
+    }
+    watched() {
+      return this._config.entities.map((e) => e.entity);
+    }
+    getCardSize() {
+      return 4;
+    }
+    build() {
+      this._key = null;
+    }
+    render() {
+      const t = this.i.t, c = this._config, all = c.entities.map((e) => ({ ...e, level: parseFloat(this._hass.states[e.entity]?.state) }));
+      const key = JSON.stringify(all.map((x) => x.level));
+      if (key === this._key)
+        return;
+      this._key = key;
+      const list = sortBatteries(all, c.only_below), low = all.filter((x) => x.level <= 30).length;
+      this.shadowRoot.innerHTML = `<style>${STYLE2}</style><ha-card style="--p:${low ? "251,140,0" : "67,160,71"}"><div class="head"><span>${esc(c.title ?? t("batteries"))}</span><span class="pill">${low ? t("batteries_low", { n: low }) : t("batteries_ok")}</span></div>
+      <div class="grid">${list.map((x) => {
+        const no = Number.isNaN(x.level);
+        return `<div class="b${x.level <= 20 ? " low" : ""}" data-e="${esc(x.entity)}" title="${esc(x.name ?? x.entity)}" style="--c:${no ? "158,158,158" : batteryColor(x.level)};--l:${no ? 0 : Math.max(8, x.level)}%"><div class="cell"><div class="in">${no ? "" : '<div class="liq"></div>'}</div></div><div class="t"><div>${esc(x.name ?? x.entity)}</div><b>${no ? "–" : `${Math.round(x.level)} %`}</b>${x.type ? `<span>${esc(x.type)}</span>` : ""}</div></div>`;
+      }).join("")}</div></ha-card>`;
+      this.shadowRoot.querySelectorAll(".b").forEach((x) => {
+        x.onclick = () => this.more(x.dataset.e);
+      });
+    }
+  }
+
+  // src/range.js
+  function touchIntent(dx, dy, cancelled) {
+    if (cancelled)
+      return false;
+    return Math.hypot(dx, dy) < 8 || Math.abs(dx) > Math.abs(dy) * 1.5;
+  }
+  function bindRange(range, { preview, commit, reset }) {
+    let g = null, changed = false;
+    range.onclick = (e) => e.stopPropagation();
+    const settle = () => setTimeout(() => {
+      if (!changed) {
+        g = null;
+        reset();
+      }
+    }, 150);
+    range.onpointerdown = (e) => {
+      changed = false;
+      addEventListener("pointerup", settle, { once: true, capture: true });
+      g = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, dx: 0, dy: 0, off: false };
+    };
+    range.onpointermove = (e) => {
+      if (g) {
+        g.dx = e.clientX - g.x;
+        g.dy = e.clientY - g.y;
+      }
+    };
+    range.onpointercancel = () => {
+      removeEventListener("pointerup", settle, { capture: true });
+      if (g) {
+        g.off = true;
+        const mine = g;
+        setTimeout(() => {
+          if (g === mine) {
+            g = null;
+            reset();
+          }
+        }, 150);
+      }
+    };
+    range.oninput = () => {
+      if (!g || touchIntent(g.dx, g.dy, g.off))
+        preview(Number(range.value));
+    };
+    range.onchange = () => {
+      changed = true;
+      const value = Number(range.value), mine = g;
+      setTimeout(() => {
+        if (mine && !touchIntent(mine.dx, mine.dy, mine.off))
+          reset();
+        else
+          commit(value);
+        if (g === mine)
+          g = null;
+      }, 60);
+    };
+  }
+
+  // src/cards/blind.js
+  function blindText(state, position) {
+    if (state === "opening")
+      return "going_up";
+    if (state === "closing")
+      return "going_down";
+    if (position <= 0)
+      return "blind_closed";
+    return position >= 100 ? "blind_open" : position >= 70 ? "blind_mostly_open" : position <= 30 ? "blind_mostly_closed" : "blind_half";
+  }
+  var BLIND_STYLE = `
+  .window{position:relative;flex:none;width:112px;height:92px;border-radius:10px;overflow:hidden;border:4px solid rgba(140,150,165,.55);box-sizing:border-box;background:linear-gradient(#4fb3f0,#bfe6fb);transition:background 2s;isolation:isolate}
+  .night .window{background:linear-gradient(#101a3a,#33426f)}
+  .astro{position:absolute;right:14px;bottom:12px;width:22px;height:22px;border-radius:50%;background:#ffca28;box-shadow:0 0 14px 4px rgba(255,202,40,.6)} .night .astro{background:#e6ebf5;box-shadow:0 0 10px 2px rgba(220,230,255,.35)}
+  .pane{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:rgba(140,150,165,.55)}
+  .slats{position:absolute;left:0;right:0;top:0;height:var(--down);transition:height 2.5s ease-in-out;background:repeating-linear-gradient(#eceff3 0 7px,#c3c9d2 7px 9px);box-shadow:0 2px 5px rgba(0,0,0,.35);border-bottom:3px solid #9aa3b0;box-sizing:border-box} .down0 .slats{border-bottom-width:0}
+  .night .slats{background:repeating-linear-gradient(#b9c0cc 0 7px,#959daa 7px 9px)}
+  .moving .slats{animation:rattle .35s linear infinite} @keyframes rattle{50%{transform:translateY(1px)}}
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  button{all:unset;cursor:pointer;height:46px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:rgba(127,127,127,.12);-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(var(--c),.35)} button[disabled]{opacity:.35;cursor:default;pointer-events:none}
+  .lost .window,.lost input{filter:grayscale(1);opacity:.4} .lost input{pointer-events:none}
+  @media (prefers-reduced-motion:reduce){.slats{animation:none!important;transition:none}}`;
+
+  class BlindCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("cover.")) || "" };
+    }
+    watched() {
+      return [this._config.entity, "sun.sun"];
+    }
+    getCardSize() {
+      return 4;
+    }
+    forget() {
+      this._drag = false;
+      this._pending = undefined;
+      clearTimeout(this._wait);
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      clearTimeout(this._wait);
+      this._pending = undefined;
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      root.innerHTML = `<style>${STYLE}${RANGE_STYLE}${BLIND_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? t("blind"))}</div><div class="w"><span class="num"></span><small>%</small></div></div><div class="window"><div class="astro"></div><div class="pane"></div><div class="slats"></div></div></div>
+      <input type="range" min="0" max="100" step="1" aria-label="${t("position")}"><div class="btns"><button data-s="open_cover" aria-label="${t("raise")}"><ha-icon icon="mdi:arrow-up"></ha-icon></button><button data-s="stop_cover" aria-label="${t("stop")}"><ha-icon icon="mdi:stop"></ha-icon></button><button data-s="close_cover" aria-label="${t("lower")}"><ha-icon icon="mdi:arrow-down"></ha-icon></button></div></ha-card>`;
+      $("ha-card").onclick = () => this.more(c.entity);
+      $(".btns").onclick = (e) => {
+        e.stopPropagation();
+        const b = e.target.closest("button");
+        if (b) {
+          this._pending = undefined;
+          this._call(b.dataset.s);
+        }
+      };
+      const range = $("input");
+      bindRange(range, {
+        preview: (v) => {
+          this._drag = true;
+          range.style.setProperty("--v", `${v}%`);
+          $(".num").textContent = v;
+        },
+        commit: (v) => {
+          this._drag = false;
+          this._pending = v;
+          this._call("set_cover_position", { position: v });
+          clearTimeout(this._wait);
+          this._wait = setTimeout(() => {
+            this._pending = undefined;
+            this.render();
+          }, 30000);
+          this.render();
+        },
+        reset: () => {
+          this._drag = false;
+          this.render();
+        }
+      });
+    }
+    _call(service, data) {
+      this.call("cover", service, data);
+    }
+    render() {
+      if (this._drag)
+        return;
+      const t = this.i.t, st = this._hass.states[this._config.entity], lost = !st || st.state === "unavailable" || st.state === "unknown";
+      const known = st?.attributes.current_position, pos = known ?? (st?.state === "closed" ? 0 : 100);
+      if (this._pending !== undefined && Math.abs(pos - this._pending) <= 3)
+        this._pending = undefined;
+      const moving = !lost && (st.state === "opening" || st.state === "closing"), night = this._hass.states["sun.sun"]?.state === "below_horizon";
+      const v = { cls: `${lost ? "lost" : "on"}${night ? " night" : ""}${moving ? " moving" : ""}${pos >= 100 ? " down0" : ""}`, text: lost ? t("offline") : this._pending !== undefined && !moving ? t("moving_to", { n: this._pending }) : t(blindText(st.state, pos)), num: lost ? "–" : String(Math.round(pos)), pos: this._pending ?? pos, down: `${100 - pos}%` };
+      const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
+      if (o.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", lost ? COLORS.lost : night ? "121,134,203" : "33,150,243");
+        root.querySelectorAll("button,input").forEach((x) => {
+          x.disabled = lost;
+        });
+      }
+      if (o.text !== v.text)
+        $(".pill").textContent = v.text;
+      $(".num").textContent = v.num;
+      $("input").value = v.pos;
+      $("input").style.setProperty("--v", `${v.pos}%`);
+      if (o.down !== v.down)
+        $(".slats").style.setProperty("--down", v.down);
+      this._shown = v;
+    }
+  }
+
+  // src/cards/dehumidifier-orb.js
+  function dehumidifierPhase({ state, tank, watts, clothes, threshold = 100 }) {
+    if (state === undefined || state === "unavailable" || state === "unknown")
+      return "lost";
+    if (tank === "on")
+      return "full";
+    if (state !== "on")
+      return "off";
+    if (watts < threshold)
+      return "idle";
+    return clothes === "on" ? "clothes" : "dry";
+  }
+  var STYLE3 = `
+  :host{display:block;pointer-events:none} .root{position:relative;--c:158,158,158;--level:0%}
+  .glow{position:absolute;width:320px;height:320px;left:50%;top:50%;margin:-160px;border-radius:50%;background:radial-gradient(circle,rgba(var(--c),.3),transparent 68%);opacity:0;transition:opacity 1s}
+  .on .glow{opacity:1;animation:breathe 4s ease-in-out infinite} .p-full .glow{opacity:.8}
+  .p-dry .water,.p-clothes .water,.p-idle .water,.p-full .water{opacity:1;animation:turn 5s linear infinite} .p-idle .water{animation-duration:13s}
+  .p-dry ha-icon{animation:shake 1s ease-in-out infinite} .p-clothes ha-icon{animation:sway 2.4s ease-in-out infinite;transform-origin:50% 12%}
+  .p-dry .orb::after,.p-clothes .orb::after{content:'';position:absolute;inset:4px;border-radius:50%;border:3px solid transparent;border-top-color:rgba(var(--c),.95);border-bottom-color:rgba(var(--c),.4);animation:turn 1.6s linear infinite}
+  .p-full .orb{box-shadow:inset 0 0 0 2px rgba(var(--c),.8)} .p-full ha-icon{color:var(--primary-text-color);opacity:1;animation:alert 2.4s ease-in-out infinite}
+  @keyframes sway{0%,100%{transform:rotate(-13deg)}50%{transform:rotate(13deg)}}
+  @keyframes alert{0%,60%,100%{transform:rotate(0)}66%,78%,90%{transform:rotate(-10deg)}72%,84%{transform:rotate(10deg)}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
+
+  class DehumidifierOrb extends LivingCard {
+    static getStubConfig() {
+      return { entity: "" };
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.tank_entity, c.power_entity, c.clothes_entity];
+    }
+    getCardSize() {
+      return 1;
+    }
+    build() {
+      this._key = null;
+      this.shadowRoot.innerHTML = `<style>${ORB_STYLE}${STYLE3}</style><div class="root"><div class="glow"></div>${orbHtml("mdi:air-humidifier")}</div>`;
+    }
+    render() {
+      const c = this._config, S = this._hass.states, ent = S[c.entity], root = this.shadowRoot;
+      const phase = dehumidifierPhase({ state: ent?.state, tank: S[c.tank_entity]?.state, watts: parseFloat(S[c.power_entity]?.state), clothes: S[c.clothes_entity]?.state, threshold: c.threshold });
+      const hum = parseFloat(ent?.attributes.current_humidity), level = phase === "off" || phase === "lost" ? 0 : phase === "full" ? 88 : Math.min(75, Math.max(20, hum || 50));
+      const icon = phase === "clothes" ? "mdi:tshirt-crew" : phase === "full" ? "mdi:cup-water" : c.icon || "mdi:air-humidifier";
+      const el = root.querySelector(".root"), key = `${phase}|${level}|${icon}`;
+      if (this._key === key)
+        return;
+      this._key = key;
+      el.className = `root p-${phase}${["dry", "clothes", "idle"].includes(phase) ? " on" : ""}`;
+      el.style.setProperty("--c", COLORS[phase]);
+      el.style.setProperty("--level", `${level}%`);
+      root.querySelector("ha-icon").setAttribute("icon", icon);
+    }
+  }
+
+  // src/cards/forecast.js
+  var SKY = {
+    sunny: ["mdi:weather-sunny", "#ffb300", "spin"],
+    "clear-night": ["mdi:weather-night", "#90a4d4", "sway"],
+    partlycloudy: ["mdi:weather-partly-cloudy", "#f5a623", "drift"],
+    cloudy: ["mdi:weather-cloudy", "#90a4ae", "drift"],
+    fog: ["mdi:weather-fog", "#90a4ae", "drift"],
+    rainy: ["mdi:weather-rainy", "#42a5f5", "bob"],
+    pouring: ["mdi:weather-pouring", "#1e88e5", "bob"],
+    snowy: ["mdi:weather-snowy", "#4fc3f7", "bob"],
+    "snowy-rainy": ["mdi:weather-snowy-rainy", "#4fc3f7", "bob"],
+    hail: ["mdi:weather-hail", "#4fc3f7", "bob"],
+    night: ["mdi:weather-night-partly-cloudy", "#90a4d4", "drift"],
+    lightning: ["mdi:weather-lightning", "#ab47bc", "flash"],
+    "lightning-rainy": ["mdi:weather-lightning-rainy", "#ab47bc", "flash"],
+    windy: ["mdi:weather-windy", "#78909c", "drift"],
+    "windy-variant": ["mdi:weather-windy-variant", "#78909c", "drift"],
+    exceptional: ["mdi:alert-circle-outline", "#ef5350", "flash"]
+  };
+  var upcoming = (hourly, now, n = 6, every = 2) => hourly.filter((x) => Date.parse(x.datetime) > now).filter((_, i) => i % every === 0).slice(0, n);
+  function isNight(t, sun) {
+    if (!sun?.next_rising || !sun?.next_setting)
+      return false;
+    const m = (x) => {
+      const d = new Date(x);
+      return d.getHours() * 60 + d.getMinutes();
+    };
+    return m(t) < m(sun.next_rising) || m(t) >= m(sun.next_setting);
+  }
+  var STYLE4 = `
+  ha-card{padding:14px 12px;cursor:pointer;color:var(--primary-text-color)} .row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px} .row+.row{margin-top:10px;padding-top:12px;border-top:1px solid rgba(127,127,127,.2)}
+  .c{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:6px 0;border-radius:12px;font-size:12px} .days .c:first-child{background:rgba(127,127,127,.1)} .c span{opacity:.75;white-space:nowrap} .c b{font-size:14px} .c small{opacity:.6;font-size:12px} .c em{font-style:normal;font-size:10.5px;color:#1e88e5;min-height:13px;white-space:nowrap}
+  .c ha-icon{--mdc-icon-size:28px} .hours ha-icon{--mdc-icon-size:22px} .wait{font-size:12px;opacity:.7;text-align:center;padding:10px}
+  .spin{animation:spin 24s linear infinite} .drift{animation:drift 5s ease-in-out infinite} .bob{animation:bob 1.8s ease-in-out infinite} .flash{animation:flash 2.6s ease-in-out infinite} .sway{animation:sway 6s ease-in-out infinite}
+  @keyframes spin{to{transform:rotate(360deg)}} @keyframes drift{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2.5px)}} @keyframes bob{50%{transform:translateY(3px)}} @keyframes flash{0%,70%,80%,100%{opacity:1}75%,85%{opacity:.25}} @keyframes sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}`;
+
+  class ForecastCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("weather.")) || "" };
+    }
+    parse(config) {
+      return super.parse({ days: 5, ...config });
+    }
+    watched() {
+      return [];
+    }
+    getCardSize() {
+      return 4;
+    }
+    build() {
+      this._stop();
+      this._data = {};
+      this._html = null;
+      this.shadowRoot.innerHTML = `<style>${STYLE4}</style><ha-card><div class="wait">${this.i.t("loading_forecast")}</div></ha-card>`;
+      this.shadowRoot.querySelector("ha-card").onclick = () => this.more(this._config.entity);
+      this._start();
+    }
+    connectedCallback() {
+      super.connectedCallback();
+      if (this.i)
+        this._start();
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      this._stop();
+    }
+    _start() {
+      if (this._subs || !this.isConnected)
+        return;
+      const data = this._data;
+      const receive = (type, forecast) => {
+        data[type] = forecast || [];
+        if (data === this._data)
+          this.render();
+      };
+      this._subs = ["daily", "hourly"].map((type) => this._hass.connection.subscribeMessage((m) => receive(type, m.forecast), { type: "weather/subscribe_forecast", forecast_type: type, entity_id: this._config.entity }).catch((err) => {
+        console.warn("living-forecast-card: subscription failed", err);
+        receive(type, []);
+        this._again();
+      }));
+    }
+    _again() {
+      clearTimeout(this._retry);
+      this._retry = setTimeout(() => {
+        this._stop();
+        this._start();
+      }, 30000);
+    }
+    _stop() {
+      clearTimeout(this._retry);
+      this._subs?.forEach((p) => p.then((off) => off?.()));
+      this._subs = null;
+    }
+    render() {
+      if (!this._data?.daily && !this._data?.hourly)
+        return;
+      const now = Date.now(), wet = (x) => x.precipitation >= 0.1, next = upcoming(this._data.hourly || [], now), week = (this._data.daily || []).slice(0, this._config.days);
+      const rain = (x, row) => row.some(wet) ? `<em>${wet(x) ? `${this.i.nf(x.precipitation, 1)} mm` : ""}</em>` : "";
+      const ic = (k) => {
+        const [i, col, an] = SKY[k] || ["mdi:weather-cloudy", "#90a4ae", ""];
+        return `<ha-icon class="${an}" icon="${i}" style="color:${col}"></ha-icon>`;
+      };
+      const deg = (t) => typeof t === "number" ? `${Math.round(t)}°` : "–";
+      const hours = next.map((x) => `<div class="c"><span>${new Date(x.datetime).getHours()} h</span>${ic(x.condition === "partlycloudy" && isNight(x.datetime, this._hass.states["sun.sun"]?.attributes) ? "night" : x.condition)}<b>${deg(x.temperature)}</b>${rain(x, next)}</div>`).join("");
+      const days = week.map((x) => `<div class="c"><span>${esc(this.i.day(x.datetime, now))}</span>${ic(x.condition)}<b>${deg(x.temperature)}</b><small>${deg(x.templow)}</small>${rain(x, week)}</div>`).join("");
+      const html = (hours ? `<div class="row hours">${hours}</div>` : "") + (days ? `<div class="row days">${days}</div>` : "") || `<div class="wait">${this.i.t("no_forecast")}</div>`;
+      if (html !== this._html) {
+        this._html = html;
+        this.shadowRoot.querySelector("ha-card").innerHTML = html;
+      }
+    }
+  }
+
+  // src/cards/heating.js
+  function stepTarget(value, delta, min, max, step = 0.5) {
+    const n = delta > 0 ? Math.floor(value / step + 0.000001) + 1 : Math.ceil(value / step - 0.000001) - 1;
+    return Math.min(max, Math.max(min, n * step));
+  }
+  var HEATING_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px}
+  .ctl{display:grid;grid-template-columns:1fr auto;gap:8px} .set{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;border-radius:14px;background:rgba(127,127,127,.12);text-align:center}
+  .off .set{opacity:.4} .set b{font-size:17px} .set span{display:block;font-size:11px;opacity:.7}
+  button{all:unset;cursor:pointer;height:48px;display:flex;align-items:center;justify-content:center;border-radius:14px;box-sizing:border-box;-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(127,127,127,.22)} button[disabled]{cursor:default;pointer-events:none}
+  .pow{width:52px;background:rgba(127,127,127,.12)} .on .pow,.ready .pow{background:rgba(var(--c),.85);color:#fff}
+  .bar i{background:#ff7043!important}`;
+
+  class HeatingCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("climate.")) || "" };
+    }
+    parse(config) {
+      return super.parse({ icon: "mdi:radiator", ...config });
+    }
+    watched() {
+      return [this._config.entity, this._config.action_entity];
+    }
+    reload(old) {
+      const a = this._config.action_entity;
+      return a && old?.[a]?.state !== this._hass.states[a]?.state;
+    }
+    getCardSize() {
+      return 5;
+    }
+    forget() {
+      this._periods = this._pending = undefined;
+      clearTimeout(this._send);
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${HEATING_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? t("heating_name"))}</div><div class="w"><span class="num"></span><small></small></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div>
+      <div class="strip"></div><div class="ctl"><div class="set"><button class="less" aria-label="${t("lower")}"><ha-icon icon="mdi:minus"></ha-icon></button><div><span>${t("target")}</span><b></b></div><button class="more" aria-label="${t("raise")}"><ha-icon icon="mdi:plus"></ha-icon></button></div>
+      <button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button></div></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.entity);
+      root.querySelector(".ctl").onclick = (e) => e.stopPropagation();
+      root.querySelector(".less").onclick = () => this._step(-1);
+      root.querySelector(".more").onclick = () => this._step(1);
+      root.querySelector(".pow").onclick = () => this._hass.callService("climate", "set_hvac_mode", { hvac_mode: this._hass.states[c.entity].state === "off" ? "heat" : "off" }, { entity_id: c.entity });
+    }
+    _unit() {
+      return this._hass.config?.unit_system?.temperature || "°C";
+    }
+    _step(delta) {
+      const at = this._hass.states[this._config.entity].attributes;
+      const from = this._pending ?? at.temperature;
+      if (typeof from !== "number")
+        return;
+      this._pending = stepTarget(from, delta, at.min_temp, at.max_temp, at.target_temp_step || (this._unit() === "°F" ? 1 : 0.5));
+      this.render();
+      clearTimeout(this._send);
+      this._send = setTimeout(() => {
+        const temperature = this._pending;
+        this._hass.callService("climate", "set_temperature", { temperature }, { entity_id: this._config.entity });
+        this._send = setTimeout(() => {
+          this._pending = undefined;
+          this.render();
+        }, 4000);
+      }, 800);
+    }
+    async load() {
+      const id = this._config.action_entity;
+      return id ? dayPeriods(this._hass, id, "heating") : undefined;
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const t = this.i.t, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, act = S[c.action_entity], now = Date.now();
+      const lost = !st || st.state === "unavailable" || st.state === "unknown", on = !lost && st.state !== "off";
+      const heating = on && (act && act.state !== "unavailable" && act.state !== "unknown" ? act.state : at.hvac_action) === "heating";
+      const phase = lost ? "lost" : heating ? "warm" : on ? "ready" : "off", target = this._pending ?? at.temperature;
+      const since = heating && act ? Date.parse(act.last_changed) : 0;
+      const text = lost ? t("offline") : at.window_open && on ? t("window_open") : heating ? `${t("heating")}${since ? ` · ${t("since", { time: this.i.hm(since) })} (${this.i.dur(now - since)})` : ""}` : on ? t("heating_ready") : t("off");
+      const num = (v) => typeof v === "number" ? this.i.nf(v, 1) : "–";
+      const v = { cls: `${lost ? "lost" : heating ? "on" : on ? "ready" : "off"} p-${phase}`, phase, text, now: num(at.current_temperature), target: `${num(target)}°`, hum: at.current_humidity ? `${t("humidity")} ${this.i.nf(at.current_humidity, 0)} %` : "", disabled: !on || typeof target !== "number", strip: c.action_entity ? this.i.strip(clip(this._periods, now), now, this._periods ? t("heating_for") : null) : "" };
+      const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
+      if (o.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", COLORS[phase]);
+      }
+      if (o.text !== v.text)
+        $(".pill").textContent = v.text;
+      if (o.now !== v.now)
+        $(".num").textContent = v.now;
+      $(".w small").textContent = this._unit();
+      if (o.hum !== v.hum)
+        $(".hum").textContent = v.hum;
+      if (o.target !== v.target)
+        $(".set b").textContent = v.target;
+      if (o.strip !== v.strip)
+        $(".strip").innerHTML = v.strip;
+      if (o.disabled !== v.disabled)
+        root.querySelectorAll(".set button").forEach((x) => {
+          x.disabled = v.disabled;
+        });
+      $(".pow").disabled = lost;
+      this._shown = v;
+    }
+  }
+
+  // src/air.js
+  function airQuality(pm) {
+    if (typeof pm !== "number" || Number.isNaN(pm))
+      return ["no_data", "158,158,158"];
+    if (pm <= 5)
+      return ["q_very_good", "40,180,99"];
+    if (pm <= 15)
+      return ["q_good", "124,179,66"];
+    if (pm <= 50)
+      return ["q_medium", "214,140,0"];
+    if (pm <= 90)
+      return ["q_poor", "245,124,0"];
+    return pm <= 140 ? ["q_very_poor", "229,57,53"] : ["q_extremely_poor", "142,36,170"];
+  }
+
+  // src/cards/metric.js
+  var BLUE = "33,150,243";
+  var GREEN = "67,160,71";
+  var AMBER = "214,140,0";
+  var RED = "229,57,53";
+  var pick = (v, bands) => Number.isNaN(v) ? ["no_data", "158,158,158"] : bands.find(([max]) => v < max).slice(1);
+  var METRICS = {
+    temperature: { icon: "mdi:thermometer", digits: 1, unit: "°C", level: (v, unit) => pick(unit === "°F" ? (v - 32) * 5 / 9 : v, [[18, "m_cold", BLUE], [20, "m_cool", "0,172,193"], [25, "m_comfortable", GREEN], [27, "m_warm", AMBER], [Infinity, "m_hot", RED]]) },
+    humidity: { icon: "mdi:water-percent", digits: 0, unit: "%", level: (v) => pick(v, [[30, "m_dry", AMBER], [60.5, "m_fine", "0,150,190"], [70, "m_humid", AMBER], [Infinity, "m_very_humid", RED]]) },
+    co2: { icon: "mdi:molecule-co2", digits: 0, unit: "ppm", level: (v) => pick(v, [[800, "m_fresh_air", GREEN], [1200, "m_stuffy", AMBER], [Infinity, "m_ventilate", RED]]) },
+    pm25: { icon: "mdi:blur", digits: 0, unit: "µg/m³", level: airQuality }
+  };
+  function sparkline(values, w, h, pad = 3) {
+    if (values.length < 2)
+      return "";
+    const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+    const p = values.map((v, i) => [i / (values.length - 1) * w, hi === lo ? h / 2 : h - pad - (v - lo) / span * (h - 2 * pad)]);
+    const f = (n) => Math.round(n * 10) / 10;
+    return p.slice(1).reduce((d, [x, y], i) => {
+      const [a, b] = p[i], m = f((a + x) / 2);
+      return `${d}C${m},${f(b)} ${m},${f(y)} ${f(x)},${f(y)}`;
+    }, `M${f(p[0][0])},${f(p[0][1])}`);
+  }
+  var METRIC_STYLE = `
+  ha-card{padding:14px 14px 0!important;min-height:168px;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start}
+  .glow{background:radial-gradient(circle at 100% 0,rgba(var(--c),.26),transparent 70%)} .head{display:flex;align-items:center;gap:8px;width:100%}
+  .dot{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(var(--c),.18);color:rgb(var(--c));--mdc-icon-size:20px}
+  .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .w{font-size:1.95em!important;margin:6px 0 4px} .pill{padding:3px 9px!important;font-size:11.5px!important;white-space:nowrap}
+  svg{position:absolute!important;left:0;bottom:0;width:100%;height:46px} svg path{fill:none;stroke:rgba(var(--c),.75);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linecap:round} svg path.a{fill:rgba(var(--c),.13);stroke:none}`;
+
+  class MetricCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.values(hass.states).find((s) => s.attributes.device_class === "temperature")?.entity_id || "", kind: "temperature" };
+    }
+    parse(config) {
+      if (config.entity === undefined || !METRICS[config.kind])
+        throw new Error(`entity and kind (${Object.keys(METRICS).join(", ")}) are required`);
+      return { ...config };
+    }
+    getCardSize() {
+      return 3;
+    }
+    getGridOptions() {
+      return { columns: 6, rows: "auto" };
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot;
+      root.innerHTML = `<style>${STYLE}${METRIC_STYLE}</style><ha-card><div class="glow"></div><div class="head"><div class="dot"><ha-icon icon="${esc(c.icon ?? METRICS[c.kind].icon)}"></ha-icon></div><div class="name">${esc(c.name ?? t(c.kind))}</div></div>
+      <div class="w"><span class="num"></span><small></small></div><div class="pill"></div><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.entity);
+    }
+    async load() {
+      const id = this._config.entity;
+      return (await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - DAY).toISOString(), statistic_ids: [id], period: "hour", types: ["mean"] }))[id] || [];
+    }
+    loaded(hours) {
+      if (!hours)
+        return;
+      const line = sparkline(hours.map((x) => x.mean).filter((x) => typeof x === "number"), 200, 46);
+      this.shadowRoot.querySelector(".l").setAttribute("d", line);
+      this.shadowRoot.querySelector(".a").setAttribute("d", line && `${line}L200,46L0,46Z`);
+    }
+    render() {
+      const m = METRICS[this._config.kind], n = parseFloat(this._hass.states[this._config.entity]?.state), unit = this._config.kind === "temperature" && this._hass.states[this._config.entity]?.attributes?.unit_of_measurement || m.unit, [text, color] = m.level(n, unit);
+      const card = this.shadowRoot.querySelector("ha-card"), num = Number.isNaN(n) ? "–" : this.i.nf(n, m.digits), key = [num, text, unit].join();
+      if (this._shown === key)
+        return;
+      this._shown = key;
+      card.className = Number.isNaN(n) ? "lost" : "on";
+      card.style.setProperty("--c", color);
+      this.shadowRoot.querySelector(".w small").textContent = unit;
+      this.shadowRoot.querySelector(".num").textContent = num;
+      this.shadowRoot.querySelector(".pill").textContent = this.i.t(text);
+    }
+  }
+
+  // src/cards/nanoleaf.js
+  var SWATCHES = [["warm_white", "255,180,100", { color_temp_kelvin: 2700 }], ["cool_white", "205,225,255", { color_temp_kelvin: 6000 }], ["red", "244,67,54", { hs_color: [4, 95] }], ["green", "76,175,80", { hs_color: [122, 90] }], ["blue", "33,120,243", { hs_color: [214, 95] }], ["purple", "156,60,220", { hs_color: [278, 85] }]];
+  var PALETTES = {
+    "2021 Ultimate Grey": ["#f5df4d", "#939597", "#d9dade"],
+    Beatdrop: ["#ff1e56", "#7a00ff", "#00c2ff"],
+    Bedtime: ["#ff8a3d", "#b8431a", "#ffc27a"],
+    Blaze: ["#ff3d00", "#ff9100", "#ffd000"],
+    "Blooming Sakura": ["#ff9ec4", "#ffd6e6", "#e0588f"],
+    "Breath of Fresh Air": ["#7ee0c0", "#c5f5e6", "#5fb8ff"],
+    "Cocoa Beach": ["#ff9a56", "#ff5e8a", "#ffd38a"],
+    "Cotton Candy": ["#ff8ad4", "#8fd3ff", "#d9a8ff"],
+    "Date Night": ["#c2185b", "#ff5c8a", "#6a1b9a"],
+    "Go Rogue": ["#00e5a8", "#8a2be2", "#ff2d6f"],
+    Harmony: ["#4fc3f7", "#ba68c8", "#81c784"],
+    "Hip Hop": ["#ffea00", "#ff00a8", "#00e5ff"],
+    "Hot Sauce": ["#ff1a00", "#ff6a00", "#b30000"],
+    Jungle: ["#1fa34a", "#a4d63a", "#0f6b4f"],
+    Lightscape: ["#ffe0a8", "#a8d8ff", "#ffb27a"],
+    "Morning Sky": ["#ffb88a", "#8ecbff", "#ffe6b0"],
+    Nightclub: ["#ff00c8", "#3d2bff", "#00d9ff"],
+    "Northern Lights": ["#1de9a0", "#22b8ff", "#8b4dff"],
+    Ocean: ["#006bd6", "#00c6d9", "#0a3fa8"],
+    "Pop Rocks": ["#ff3da5", "#ffd83d", "#3dd6ff"],
+    Prism: ["#ff4d4d", "#ffd84d", "#4dff88", "#4dc3ff", "#b84dff"],
+    Rain: ["#3a7bd5", "#8fb8de", "#1f4e9c"],
+    "Relaxing Rhythmic Fire": ["#ff6a1a", "#ffb347", "#c93400"],
+    "Scary Night In The Forest": ["#2e7d32", "#6a1b9a", "#ff6f00"],
+    "Sea Flame": ["#00bfa5", "#ff7043", "#0277bd"],
+    Starlight: ["#e8f0ff", "#9db8ff", "#fff3c9"],
+    "Stranger Things": ["#d50000", "#ff5252", "#1a237e"],
+    Sundown: ["#ff5f3d", "#ff9f45", "#b03a8c"],
+    "Twinkling Midnight Sky": ["#1a2a8f", "#6f86ff", "#e6ebff"],
+    "Water Cooler": ["#3fd0ff", "#2f80ed", "#b5f0ff"],
+    Waterfall: ["#1fa2ff", "#a6ffcb", "#12d8fa"],
+    moonlight: ["#cfd9ff", "#8fa3e8", "#f3f0dc"]
+  };
+  function paletteOf(effect) {
+    if (PALETTES[effect])
+      return PALETTES[effect];
+    let h = 0;
+    for (const ch of String(effect))
+      h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return [0, 70, 150].map((d) => `hsl(${(h + d) % 360} 85% 60%)`);
+  }
+  var DEFAULT_LAYOUT = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]];
+  function panelShapes(layout, side = 100, gap = 7) {
+    const h = side * Math.sqrt(3) / 2;
+    const all = layout.map(([c, r, dir]) => {
+      const x = c * side / 2, y = r * h, up = dir ?? (c + r) % 2 === 0;
+      const p = up ? [[x, y + h], [x + side, y + h], [x + side / 2, y]] : [[x, y], [x + side, y], [x + side / 2, y + h]];
+      const cx = x + side / 2, cy = (p[0][1] + p[1][1] + p[2][1]) / 3, k = 1 - gap * Math.sqrt(3) / side;
+      return p.map(([a, b]) => [cx + (a - cx) * k, cy + (b - cy) * k]);
+    });
+    const xs = all.flat().map((q) => q[0]), ys = all.flat().map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), f = (n) => Math.round(n * 10) / 10;
+    return { w: f(Math.max(...xs) - x0), h: f(Math.max(...ys) - y0), panels: all.map((p) => ({ points: p.map(([a, b]) => `${f(a - x0)},${f(b - y0)}`).join(" "), at: f(((p[0][0] + p[1][0] + p[2][0]) / 3 - x0 + (p[0][1] + p[1][1] + p[2][1]) / 3 - y0) / (Math.max(...xs) - x0 + Math.max(...ys) - y0) * 100) / 100 })) };
+  }
+  var NANO_STYLE = `
+  ha-card{padding:0 0 16px!important}
+  .wall{position:relative;height:196px;overflow:hidden;background:radial-gradient(circle at 50% 45%,#262a35,#14161c 75%);color:#fff;isolation:isolate}
+  svg{position:absolute;left:50%;top:56%;width:min(86%,400px);height:62%;transform:translate(-50%,-50%);overflow:visible} polygon{stroke-width:5;stroke-linejoin:round}
+  .tall{height:272px} .tall svg{top:58%;width:auto;height:70%;max-width:80%}
+  .halo{filter:blur(20px);opacity:0;transition:opacity 1.2s} .on .halo{opacity:var(--halo);animation:halo 6s ease-in-out infinite alternate} @keyframes halo{to{opacity:calc(var(--halo)*.65)}}
+  .panel{fill:#343946;stroke:#3f4553;transition:fill 1s,stroke 1s,opacity .6s} .on .panel{opacity:var(--lit);fill:var(--p);stroke:var(--p);animation:flow var(--time) ease-in-out infinite;animation-delay:var(--d)} .on.solid .panel{animation:shimmer 7s ease-in-out infinite;animation-delay:var(--d)} @keyframes shimmer{50%{filter:brightness(.82)}}
+  .shine{fill:url(#sh);pointer-events:none;opacity:.35} .on .shine{opacity:1}
+  .bar1{position:absolute;left:16px;right:14px;top:14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px} .bar1 .name{margin-top:7px;font-size:16px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .pill{background:rgba(255,255,255,.16)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  button{all:unset;cursor:pointer;box-sizing:border-box;-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid #64b5f6;outline-offset:2px} button[disabled]{opacity:.35;pointer-events:none}
+  .pow{flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.16)} .on .pow{background:#fff;color:#1b1e26} .pow ha-icon{color:inherit!important}
+  .body{padding:12px 20px 0} .lum{display:flex;align-items:center;gap:12px;--mdc-icon-size:20px} .lum b{min-width:46px;text-align:right;font-size:15px} .off .lum{opacity:.55} .lost .lum{opacity:.35;pointer-events:none}
+  .fx2{display:flex;gap:8px;overflow-x:auto;margin:10px -20px 0;padding:3px 20px 6px;scrollbar-width:none;overscroll-behavior-x:contain} .fx2::-webkit-scrollbar{display:none}
+  .fx2 button{flex:none;width:92px;text-align:center;font-size:11.5px} .fx2 i{display:block;height:40px;border-radius:12px;margin-bottom:4px;background:var(--g);box-shadow:inset 0 0 0 1px rgba(127,127,127,.25)} .fx2 span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8} .fx2 .sel i{box-shadow:0 0 0 2px var(--card-background-color,#fff),0 0 0 4px #42a5f5} .fx2 .sel span{opacity:1;font-weight:700}
+  .sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:8px} .sw button{height:30px;border-radius:10px;background:rgb(var(--s));box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+  :host{display:block;container-type:inline-size}
+  @container (min-width:500px){ha-card{display:grid;grid-template-columns:1.15fr 1fr;padding:0!important} .wall,.tall{height:auto;min-height:253px} .body{min-width:0;align-self:center;padding:14px 20px} .sw{margin-top:12px}}
+  @media (prefers-reduced-motion:reduce){.panel,.halo{animation:none!important}}`;
+  var FAVORITES = ["Northern Lights", "Sundown", "Ocean", "Cotton Candy", "Nightclub", "Relaxing Rhythmic Fire", "Jungle", "Prism"];
+
+  class NanoleafCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("light.")) || "" };
+    }
+    parse(config) {
+      return super.parse({ layout: DEFAULT_LAYOUT, favorites: FAVORITES, ...config });
+    }
+    getCardSize() {
+      return 6;
+    }
+    forget() {
+      this._drag = false;
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q), g = panelShapes(c.layout);
+      const tri = (cls) => g.panels.map((p, i) => `<polygon class="${cls}" data-i="${i}" points="${p.points}" style="--d:${-p.at * 8}s"></polygon>`).join("");
+      root.innerHTML = `<style>${STYLE}${RANGE_STYLE}${NANO_STYLE}</style><style class="kf"></style><ha-card><div class="wall${g.h > g.w * 0.7 ? " tall" : ""}"><svg viewBox="0 0 ${g.w} ${g.h}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient></defs><g class="halo">${tri("h")}</g>${tri("panel")}${tri("shine")}</svg>
+      <div class="bar1"><div style="min-width:0"><div class="pill"></div><div class="name">${esc(c.name ?? "Nanoleaf")}</div></div><button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button></div></div>
+      <div class="body"><div class="lum"><ha-icon icon="mdi:brightness-6"></ha-icon><input type="range" min="1" max="100" step="1" aria-label="${t("brightness")}"><b></b></div><div class="fx2"></div><div class="sw">${SWATCHES.map(([n, col], i) => `<button data-i="${i}" title="${t(n)}" aria-label="${t(n)}" style="--s:${col}"></button>`).join("")}</div></div></ha-card>`;
+      $(".wall").onclick = () => this.more(c.entity);
+      $("ha-card").style.cursor = "default";
+      $(".wall").style.cursor = "pointer";
+      $(".pow").onclick = (e) => {
+        e.stopPropagation();
+        this._call(this._hass.states[c.entity].state === "on" ? "turn_off" : "turn_on");
+      };
+      $(".sw").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (b)
+          this._call("turn_on", SWATCHES[b.dataset.i][2]);
+      };
+      $(".fx2").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (b)
+          this._call("turn_on", { effect: b.dataset.fx });
+      };
+      const range = $("input");
+      bindRange(range, {
+        preview: (v) => {
+          this._drag = true;
+          range.style.setProperty("--v", `${v}%`);
+          $(".lum b").textContent = `${v} %`;
+        },
+        commit: (v) => {
+          this._drag = false;
+          this._call("turn_on", { brightness_pct: v });
+          this.render();
+        },
+        reset: () => {
+          this._drag = false;
+          this.render();
+        }
+      });
+    }
+    _call(service, data) {
+      this.call("light", service, data);
+    }
+    render() {
+      if (this._drag)
+        return;
+      const t = this.i.t, root = this.shadowRoot, $ = (q) => root.querySelector(q), o = this._shown, c = this._config;
+      const st = this._hass.states[c.entity], at = st?.attributes || {}, lost = !st || !["on", "off"].includes(st.state), on = st?.state === "on";
+      const own = /^\*.*\*$/.test(at.effect || ""), scene = on && at.effect && !own ? at.effect : null, outside = on && own && at.effect !== "*Solid*", plain = on && !scene && !outside;
+      const palette = scene ? paletteOf(scene) : outside ? ["#ff8a65", "#ba68c8", "#4fc3f7", "#ffd54f"] : [`rgb(${(at.rgb_color || [255, 214, 150]).join()})`];
+      const pct = on ? Math.max(1, Math.round((at.brightness ?? 255) / 2.55)) : 0;
+      const key = palette.join();
+      if (o.key !== key) {
+        const n = palette.length;
+        $(".kf").textContent = n > 1 ? `@keyframes flow{${palette.map((p, i) => `${i ? "" : `0%,100%{fill:${p};stroke:${p}}`}${i ? `${Math.round(i / n * 100)}%{fill:${p};stroke:${p}}` : ""}`).join("")}}` : "";
+        root.querySelectorAll(".h,.panel").forEach((e) => {
+          const p = palette[e.dataset.i % n];
+          e.style.setProperty("--p", p);
+          if (e.classList.contains("h"))
+            e.style.fill = p;
+        });
+      }
+      const cls = `${lost ? "lost" : on ? "on" : "off"}${plain ? " solid" : ""}`, card = $("ha-card");
+      if (o.cls !== cls)
+        card.className = cls;
+      card.style.setProperty("--c", lost ? COLORS.lost : on ? "255,193,7" : COLORS.off);
+      card.style.setProperty("--time", `${palette.length * 4}s`);
+      card.style.setProperty("--lit", 0.45 + pct * 0.0055);
+      card.style.setProperty("--halo", 0.25 + pct * 0.006);
+      $(".pill").textContent = lost ? t("offline") : scene ? scene : outside ? t("external") : on ? t("solid") : t("off");
+      $(".lum b").textContent = lost ? "–" : `${pct} %`;
+      $("input").value = pct;
+      $("input").style.setProperty("--v", `${pct}%`);
+      const list = (at.effect_list || []).join("|");
+      if (list && o.list !== list) {
+        const all = at.effect_list.filter((x) => !/^\*.*\*$/.test(x)), order = [...c.favorites.filter((x) => all.includes(x)), ...all.filter((x) => !c.favorites.includes(x))];
+        $(".fx2").innerHTML = order.map((x) => `<button data-fx="${esc(x)}" title="${esc(x)}" style="--g:linear-gradient(120deg,${paletteOf(x).join()})"><i></i><span>${esc(x)}</span></button>`).join("");
+      }
+      root.querySelectorAll(".fx2 button").forEach((b) => b.classList.toggle("sel", b.dataset.fx === scene));
+      root.querySelectorAll("button").forEach((b) => {
+        b.disabled = lost;
+      });
+      this._shown = { key, cls, list: list || o.list };
+    }
+  }
+
+  // src/cards/presence.js
+  var PRESENCE_STYLE = `
+  .bar i{background:rgb(171,71,188)!important} .hum{font-size:12px;opacity:.75;margin-top:2px} .state{font-size:1.7em;font-weight:700;line-height:1.3} .off .state{opacity:.45}
+  .orb{overflow:visible!important} .orb::after{content:'';position:absolute;inset:0;border-radius:50%;border:2px solid rgb(var(--c));opacity:0;pointer-events:none} .on .orb::after{animation:ring 2.4s ease-out infinite} @keyframes ring{0%{transform:scale(.75);opacity:.8}100%{transform:scale(1.25);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.orb::after{animation:none!important}}`;
+
+  class PresenceCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.values(hass.states).find((s) => ["occupancy", "motion", "presence"].includes(s.attributes.device_class))?.entity_id || "" };
+    }
+    parse(config) {
+      return super.parse({ icon: "mdi:motion-sensor", ...config });
+    }
+    watched() {
+      return [this._config.entity, this._config.lux_entity];
+    }
+    reload(old) {
+      const e = this._config.entity;
+      return old && old[e]?.state !== this._hass.states[e]?.state;
+    }
+    getCardSize() {
+      return 3;
+    }
+    forget() {
+      this._periods = undefined;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot;
+      this._strip = null;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${PRESENCE_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? this.i.t("presence"))}</div><div class="state"></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div><div class="strip"></div></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.entity);
+    }
+    load() {
+      return dayPeriods(this._hass, this._config.entity, "on");
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const t = this.i.t, S = this._hass.states, st = S[this._config.entity], now = Date.now(), lost = !st || !["on", "off"].includes(st.state), on = st?.state === "on", lux = parseFloat(S[this._config.lux_entity]?.state), $ = (q) => this.shadowRoot.querySelector(q);
+      const since = lost ? 0 : Date.parse(st.last_changed), strip = this.i.strip(clip(this._periods, now), now, this._periods ? t("occupied_for") : null);
+      const cls = lost ? "lost" : on ? "on" : "off";
+      if ($("ha-card").className !== cls)
+        $("ha-card").className = cls;
+      $("ha-card").style.setProperty("--c", lost ? COLORS.lost : on ? "171,71,188" : COLORS.off);
+      $(".pill").textContent = lost ? t("offline") : `${t("since_when", { time: this.i.when(since, now, true) })} (${this.i.dur(now - since)})`;
+      $(".state").textContent = lost ? "–" : on ? t("occupied") : t("empty");
+      $(".hum").textContent = Number.isNaN(lux) ? "" : `${t("light")}: ${this.i.nf(lux, 0)} lx`;
+      if (this._strip !== strip) {
+        this._strip = strip;
+        $(".strip").innerHTML = strip;
+      }
+    }
+  }
+
+  // src/cards/purifier.js
+  var spinOf = (rpm) => Math.round(Math.min(4, Math.max(0.5, 1200 / Math.max(rpm, 1))) * 100) / 100;
+  function activeChip(on, preset, percentage, speeds) {
+    if (!on)
+      return null;
+    if (preset)
+      return preset;
+    return percentage > 0 ? speeds.reduce((a, b) => Math.abs(b - percentage) < Math.abs(a - percentage) ? b : a) : null;
+  }
+  var SPEEDS = [25, 50, 75, 100];
+  var PURIFIER_STYLE = `
+  .orb ha-icon{transition:color .5s} .on .orb ha-icon{animation:turn var(--spin) linear infinite} @keyframes turn{to{transform:rotate(360deg)}}
+  .chips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px} button{all:unset;cursor:pointer;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;border-radius:13px;font-size:12.5px;font-weight:600;background:rgba(127,127,127,.12);-webkit-tap-highlight-color:transparent;--mdc-icon-size:21px} button:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(var(--c),.35)} button.sel{background:rgba(var(--c),.85);color:#fff} button[disabled]{opacity:.35;pointer-events:none}
+  .right{display:flex;align-items:center;gap:12px} .pow{width:48px;height:48px;border-radius:50%} .on .pow{background:rgba(var(--c),.85);color:#fff}
+  .hum{font-size:12px;opacity:.75;margin-top:2px} .bar i{background:rgb(38,166,154)!important}
+  .life{margin-top:12px} .filter{display:flex;justify-content:space-between;font-size:12px;opacity:.85} .fbar{height:6px;border-radius:4px;background:rgba(127,127,127,.18);margin-top:5px;overflow:hidden} .fbar i{display:block;height:100%;border-radius:4px;background:rgb(var(--f))}
+  @media (prefers-reduced-motion:reduce){.orb ha-icon{animation:none!important}}`;
+
+  class PurifierCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("fan.")) || "" };
+    }
+    parse(config) {
+      return super.parse({ auto_preset: "Auto", silent_preset: "Silent", ...config });
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.pm_entity, c.rpm_entity, c.filter_entity];
+    }
+    reload(old) {
+      const e = this._config.entity;
+      return old && old[e]?.state !== this._hass.states[e]?.state;
+    }
+    getCardSize() {
+      return 5;
+    }
+    forget() {
+      this._periods = undefined;
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      const chip = (key, label, inner) => `<button data-k="${key}" aria-label="${label}" title="${label}">${inner}</button>`;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${PURIFIER_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? t("purifier"))}</div><div class="w"><span class="num"></span><small>µg/m³</small></div><div class="hum"></div></div><div class="right"><button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button>${orbHtml("mdi:fan")}</div></div>
+      <div class="strip"></div><div class="chips">${chip(esc(c.auto_preset), t("auto"), "Auto")}${chip(esc(c.silent_preset), t("silent"), '<ha-icon icon="mdi:weather-night"></ha-icon>')}${SPEEDS.map((n) => chip(n, `${n} %`, `${n}%`)).join("")}</div>
+      <div class="life"><div class="filter"><span>${t("filter")}</span><span class="ft"></span></div><div class="fbar"><i></i></div></div></ha-card>`;
+      $("ha-card").onclick = () => this.more(c.entity);
+      $(".chips").onclick = (e) => {
+        e.stopPropagation();
+        const k = e.target.closest("button")?.dataset.k;
+        if (k)
+          this._call("turn_on", Number.isNaN(Number(k)) ? { preset_mode: k } : { percentage: Number(k) });
+      };
+      $(".pow").onclick = (e) => {
+        e.stopPropagation();
+        this._call(this._hass.states[c.entity].state === "on" ? "turn_off" : "turn_on");
+      };
+      $(".life").onclick = (e) => {
+        if (c.filter_entity) {
+          e.stopPropagation();
+          this.more(c.filter_entity);
+        }
+      };
+    }
+    _call(service, data) {
+      this.call("fan", service, data);
+    }
+    load() {
+      return dayPeriods(this._hass, this._config.entity, "on");
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const t = this.i.t, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, now = Date.now(), val = (e) => parseFloat(S[e]?.state);
+      const lost = !st || st.state === "unavailable" || st.state === "unknown", on = !lost && st.state === "on";
+      const pm = val(c.pm_entity), rpm = val(c.rpm_entity) || 0, filter = val(c.filter_entity), [label, color] = airQuality(lost ? NaN : pm);
+      const mode = t(at.preset_mode === c.auto_preset ? "auto" : at.preset_mode === c.silent_preset ? "silent" : "manual").toLowerCase();
+      const v = { cls: lost ? "lost" : on ? "on" : "off", text: lost ? t("offline") : on ? `${t("on")} · ${mode}` : t("off"), num: lost || Number.isNaN(pm) ? "–" : this.i.nf(pm, 0), hum: `${t("air")}: ${t(label).toLowerCase()}${on && rpm ? ` · ${this.i.nf(rpm, 0)} rpm` : ""}`, color: lost ? COLORS.lost : on ? color : COLORS.off, spin: `${spinOf(rpm || 300)}s`, sel: String(activeChip(on, [c.auto_preset, c.silent_preset].includes(at.preset_mode) ? at.preset_mode : null, at.percentage, SPEEDS)), filter: Number.isNaN(filter) ? null : Math.round(filter), strip: this.i.strip(clip(this._periods, now), now, this._periods ? t("on_for") : null) };
+      const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
+      if (o.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        root.querySelectorAll("button").forEach((x) => {
+          x.disabled = lost;
+        });
+      }
+      if (o.color !== v.color)
+        $("ha-card").style.setProperty("--c", v.color);
+      if (o.spin !== v.spin)
+        $("ha-card").style.setProperty("--spin", v.spin);
+      if (o.text !== v.text)
+        $(".pill").textContent = v.text;
+      if (o.num !== v.num)
+        $(".num").textContent = v.num;
+      if (o.hum !== v.hum)
+        $(".hum").textContent = v.hum;
+      if (o.strip !== v.strip)
+        $(".strip").innerHTML = v.strip;
+      if (o.sel !== v.sel)
+        root.querySelectorAll(".chips button").forEach((x) => x.classList.toggle("sel", x.dataset.k === v.sel));
+      if (o.filter !== v.filter) {
+        $(".life").style.display = v.filter === null ? "none" : "";
+        $(".ft").textContent = v.filter <= 10 ? t("filter_replace", { n: v.filter }) : t("filter_left", { n: v.filter });
+        $(".fbar i").style.cssText = `width:${v.filter}%;--f:${v.filter <= 10 ? "229,57,53" : v.filter <= 25 ? "251,140,0" : "67,160,71"}`;
+      }
+      this._shown = v;
+    }
+  }
+
+  // src/cards/standing-desk.js
+  function deskPosition(cm, min, max) {
+    return Math.round((Math.min(max, Math.max(min, cm)) - min) / (max - min) * 100);
+  }
+  var DESK_STYLE = `
+  .pic{position:relative;flex:none;width:126px;height:98px;overflow:hidden} .floor{position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:rgba(127,127,127,.4)}
+  .leg{position:absolute;bottom:5px;width:7px;height:var(--h);border-radius:2px;transition:height .35s linear;background:linear-gradient(90deg,#8e99a8,#c4ccd6)} .leg::after{content:'';position:absolute;left:-9px;bottom:0;width:25px;height:4px;border-radius:2px;background:#7b8694}
+  .table{position:absolute;left:8px;right:8px;bottom:calc(var(--h) + 5px);height:6px;border-radius:3px;background:rgb(var(--c));transition:bottom .35s linear}
+  .screen{position:absolute;left:50%;bottom:calc(var(--h) + 17px);width:46px;height:27px;margin-left:-23px;border-radius:4px;box-sizing:border-box;border:3px solid #4a5563;background:linear-gradient(135deg,#7fd3ff,#5a7bff);transition:bottom .35s linear} .stand{position:absolute;left:50%;bottom:calc(var(--h) + 11px);width:16px;height:6px;margin-left:-8px;background:#4a5563;transition:bottom .35s linear}
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px} .pre{grid-template-columns:1fr 1fr;margin-bottom:12px}
+  button{all:unset;cursor:pointer;height:46px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;font-size:13px;font-weight:600;background:rgba(127,127,127,.12);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y;-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid rgb(var(--c))} button.sel,button.held{background:rgba(var(--c),.85);color:#fff} button small{font-weight:400;opacity:.8} button[disabled]{opacity:.35;pointer-events:none}
+  .lost .pic{filter:grayscale(1);opacity:.45}`;
+
+  class StandingDeskCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("cover.")) || "", height_entity: "", min_height: 62, max_height: 127 };
+    }
+    parse(config) {
+      if (config.entity === undefined || config.height_entity === undefined || !(config.max_height > config.min_height))
+        throw new Error("entity, height_entity, min_height and max_height are required");
+      return { presets: [], standing_from: 95, ...config };
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.height_entity, c.sitting_entity, c.standing_entity];
+    }
+    getCardSize() {
+      return 5;
+    }
+    forget() {
+      this._release();
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      this._release();
+      clearTimeout(this._still);
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      this._cells = null;
+      root.innerHTML = `<style>${STYLE}${DESK_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t("desk"))}</div><div class="w"><span class="num"></span><small>cm</small></div></div><div class="pic"><div class="floor"></div><div class="leg" style="left:28px"></div><div class="leg" style="right:28px"></div><div class="stand"></div><div class="screen"></div><div class="table"></div></div></div>
+      <div class="btns"><button data-h="close_cover" aria-label="${t("hold_lower")}"><ha-icon icon="mdi:arrow-down"></ha-icon></button><button class="stop" aria-label="${t("stop")}"><ha-icon icon="mdi:stop"></ha-icon></button><button data-h="open_cover" aria-label="${t("hold_raise")}"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
+      <div class="btns pre">${c.presets.map((p, i) => `<button data-p="${i}">${esc(p.name)} <small>${this.i.nf(p.height, p.height % 1 ? 1 : 0)}</small></button>`).join("")}</div><div class="cells"></div></ha-card>`;
+      $("ha-card").onclick = () => this.more(c.entity);
+      root.querySelectorAll(".btns").forEach((x) => {
+        x.onclick = (e) => e.stopPropagation();
+      });
+      $(".stop").onclick = () => this._call("stop_cover");
+      root.querySelectorAll("[data-p]").forEach((b) => {
+        b.onclick = () => this._call("set_cover_position", { position: deskPosition(c.presets[b.dataset.p].height, c.min_height, c.max_height) });
+      });
+      root.querySelectorAll("[data-h]").forEach((b) => {
+        b.onpointerdown = (e) => {
+          if (e.button)
+            return;
+          this._release();
+          b.setPointerCapture(e.pointerId);
+          this._hold = setTimeout(() => {
+            this._moving = b;
+            b.classList.add("held");
+            this._call(b.dataset.h);
+          }, 250);
+        };
+        b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => this._release();
+        b.oncontextmenu = (e) => e.preventDefault();
+      });
+    }
+    _release() {
+      clearTimeout(this._hold);
+      if (!this._moving)
+        return;
+      this._moving.classList.remove("held");
+      this._moving = null;
+      this._call("stop_cover");
+    }
+    _call(service, data) {
+      this.call("cover", service, data);
+    }
+    changed(old) {
+      const id = this._config.height_entity, from = parseFloat(old[id]?.state), to = parseFloat(this._hass.states[id]?.state);
+      if (Number.isNaN(from) || Number.isNaN(to) || from === to)
+        return;
+      this._dir = to > from ? "going_up" : "going_down";
+      clearTimeout(this._still);
+      this._still = setTimeout(() => {
+        this._dir = null;
+        this.render();
+      }, 1500);
+    }
+    render() {
+      const t = this.i.t, c = this._config, S = this._hass.states, st = S[c.entity], cm = parseFloat(S[c.height_entity]?.state), lost = !st || st.state === "unavailable" || st.state === "unknown" || Number.isNaN(cm), $ = (q) => this.shadowRoot.querySelector(q);
+      const near = c.presets.findIndex((p) => Math.abs(p.height - cm) <= 2), up = cm >= c.standing_from;
+      $("ha-card").className = lost ? "lost" : "on";
+      $("ha-card").style.setProperty("--c", lost ? COLORS.lost : up ? "0,150,136" : "92,107,192");
+      $("ha-card").style.setProperty("--h", `${Math.round(18 + (Math.min(c.max_height, Math.max(c.min_height, cm || c.min_height)) - c.min_height) / (c.max_height - c.min_height) * 34)}px`);
+      $(".pill").textContent = lost ? t("offline") : this._dir && t(this._dir) || (up ? t("standing") : t("sitting"));
+      $(".num").textContent = Number.isNaN(cm) ? "–" : this.i.nf(cm, 1);
+      this.shadowRoot.querySelectorAll("[data-p]").forEach((b, i) => b.classList.toggle("sel", !lost && i === near));
+      this.shadowRoot.querySelectorAll("button").forEach((b) => {
+        b.disabled = lost;
+      });
+      const cell = (k, e) => {
+        const v = parseFloat(S[e]?.state);
+        return e ? `<div><span>${k}</span><b>${Number.isNaN(v) ? "–" : v * 60 < 1 ? "0 min" : this.i.dur(v * 3600000)}</b></div>` : "";
+      };
+      const cells = cell(t("sitting_today"), c.sitting_entity) + cell(t("standing_today"), c.standing_entity);
+      if (this._cells !== cells) {
+        this._cells = cells;
+        $(".cells").innerHTML = cells;
+      }
+    }
+  }
+
+  // src/index.js
+  var CARDS = [
+    ["living-appliance-card", ApplianceCard, "Living Appliance", "Washer, oven, air fryer or anything behind a smart plug"],
+    ["living-heating-card", HeatingCard, "Living Heating", "Thermostat with a 24 h strip of when it was heating"],
+    ["living-blind-card", BlindCard, "Living Blind", "A window whose blind follows the real position"],
+    ["living-purifier-card", PurifierCard, "Living Air Purifier", "Air quality, fan speed and filter life"],
+    ["living-metric-card", MetricCard, "Living Metric", "Temperature, humidity, CO₂ or PM2.5 with a verdict"],
+    ["living-presence-card", PresenceCard, "Living Presence", "Whether a room is occupied, and for how long"],
+    ["living-battery-card", BatteryCard, "Living Batteries", "Batteries sorted by how soon they need changing"],
+    ["living-forecast-card", ForecastCard, "Living Forecast", "Next hours and days with animated icons"],
+    ["living-nanoleaf-card", NanoleafCard, "Living Nanoleaf", "Light panels drawn in the shape of your wall"],
+    ["living-standing-desk-card", StandingDeskCard, "Living Standing Desk", "Desk that goes up and down with the real one"],
+    ["living-dehumidifier-orb", DehumidifierOrb, "Living Dehumidifier Orb", "Animated circle to add to another card"]
+  ];
+  window.customCards = window.customCards || [];
+  for (const [type, element, name, description] of CARDS) {
+    if (customElements.get(type))
+      continue;
+    customElements.define(type, element);
+    window.customCards.push({ type, name, description, documentationURL: "https://github.com/crstian19/ha-living-cards" });
+  }
+})();
