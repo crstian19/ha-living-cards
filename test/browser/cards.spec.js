@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SCENES } from '../../demo/scenes.js';
+import { STRINGS } from '../../src/i18n.js';
 
 const card = (page, id) => page.locator(`[data-scene="${id}"]`);
 const calls = (page) => page.evaluate(() => window.calls.splice(0).map(({ service, data }) => [service, data]));
@@ -14,7 +15,7 @@ async function open(page, query) {
 }
 
 for (const width of [360, 412, 1280]) {
-  for (const lang of ['en', 'es']) {
+  for (const lang of Object.keys(STRINGS)) {
     test(`every scene fits at ${width} px in ${lang}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const ids = Object.keys(SCENES).filter((id) => !id.startsWith('orb'));
@@ -180,6 +181,21 @@ test('a forecast that fails at first is retried', async ({ page }) => {
   await expect(forecast.locator('.wait')).toHaveText('No forecast');
   await page.clock.fastForward(31e3);
   await expect(forecast.locator('.days')).toBeVisible();
+});
+
+test('a forecast type the service does not have is not asked for again', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 17, 16, 40) });
+  const errors = await open(page, 'only=forecast');
+  await page.evaluate(() => {
+    const c = document.querySelector('[data-scene=forecast]'), good = c._hass.connection;
+    window.asked = 0;
+    c.hass = { ...c._hass, connection: { subscribeMessage: (cb, m) => { window.asked++; return m.forecast_type === 'hourly' ? Promise.reject({ code: 'forecast_not_supported' }) : good.subscribeMessage(cb, m); } } };
+    c.setConfig({ entity: 'weather.home' });
+  });
+  await expect(card(page, 'forecast').locator('.days')).toBeVisible();
+  await page.clock.fastForward(95e3);
+  expect(await page.evaluate(() => window.asked)).toBe(2);
+  expect(errors).toEqual([]);
 });
 
 test('Fahrenheit homes get their unit and the right verdict', async ({ page }) => {
