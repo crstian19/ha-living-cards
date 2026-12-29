@@ -33,7 +33,8 @@ export function suggest(states, entities = [], devices = [], areas = []) {
       else if (COVERS.includes(cls(s))) add(s, 'blind-card', { entity: s.entity_id, name: name(s) });
     } else if (d === 'fan' && a.preset_modes?.length && sibling(s, (x) => sensor(x, 'pm25'))) {
       add(s, 'purifier-card', { entity: s.entity_id, name: name(s), pm_entity: sibling(s, (x) => sensor(x, 'pm25')), rpm_entity: sibling(s, (x) => domain(x) === 'sensor' && x.attributes.unit_of_measurement === 'rpm'), filter_entity: sibling(s, (x) => /filter/.test(x.entity_id) && x.attributes.unit_of_measurement === '%') }, `presets: ${a.preset_modes.join(', ')}`);
-    } else if (d === 'weather') add(s, 'forecast-card', { entity: s.entity_id });
+    } else if (d === 'plant' && a.moisture_status !== undefined) add(s, 'plant-card', { entity: s.entity_id }, a.entity_picture ? undefined : 'no photo: shape can be leafy or bonsai');
+    else if (d === 'weather') add(s, 'forecast-card', { entity: s.entity_id });
     else if (d === 'light' && registry.get(s.entity_id)?.platform === 'nanoleaf') add(s, 'nanoleaf-card', { entity: s.entity_id, name: name(s) }, 'ask for a photo of the wall to write the layout');
     else if (d === 'humidifier' && cls(s) === 'dehumidifier') add(s, 'dehumidifier-orb', { entity: s.entity_id, power_entity: sibling(s, (x) => sensor(x, 'power')), tank_entity: sibling(s, (x) => domain(x) === 'binary_sensor' && /tank|bucket|full/.test(x.entity_id)) }, 'only the circle: it goes inside another card');
     else if (d === 'binary_sensor' && ['occupancy', 'motion', 'presence'].includes(cls(s)) && !inCar(s)) add(s, 'presence-card', { entity: s.entity_id, lux_entity: sibling(s, (x) => sensor(x, 'illuminance')), name: name(s) });

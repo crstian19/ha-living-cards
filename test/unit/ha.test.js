@@ -275,5 +275,10 @@ describe('suggestions', () => {
   test('a blind, a desk and a purifier are told apart', () => {
     expect(types([s('cover.blind', { current_position: 5 }), s('cover.desk', { current_position: 5 }), s('sensor.height', { unit_of_measurement: 'cm' }), s('fan.air', { preset_modes: ['Auto'] }), s('sensor.pm', { device_class: 'pm25' }), s('fan.ceiling', { preset_modes: ['Breeze'] })], [on('cover.desk', 'd'), on('sensor.height', 'd'), on('fan.air', 'f'), on('sensor.pm', 'f')])).toEqual(['blind-card', 'standing-desk-card', 'purifier-card']);
   });
+  test('only plants with the readings of the integration get a card', () => {
+    expect(types([s('plant.fern', { moisture_status: 'ok' }), s('plant.old', { problem: 'none' })])).toEqual(['plant-card']);
+    expect(allowed('plant/get_info')).toBe(true);
+    expect(allowed('plant/replace_sensor')).toBe(false);
+  });
   test('all batteries share one card', () => expect(suggest(['a', 'b'].map((x) => s(`sensor.${x}`, { device_class: 'battery', unit_of_measurement: '%' })))[0].config.entities).toHaveLength(2));
 });

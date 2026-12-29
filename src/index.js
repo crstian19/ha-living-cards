@@ -6,6 +6,7 @@ import { ForecastCard } from './cards/forecast.js';
 import { HeatingCard } from './cards/heating.js';
 import { MetricCard } from './cards/metric.js';
 import { NanoleafCard } from './cards/nanoleaf.js';
+import { PlantCard } from './cards/plant.js';
 import { PresenceCard } from './cards/presence.js';
 import { PurifierCard } from './cards/purifier.js';
 import { StandingDeskCard } from './cards/standing-desk.js';
@@ -20,6 +21,7 @@ const CARDS = [
   ['living-battery-card', BatteryCard, 'Living Batteries', 'Batteries sorted by how soon they need changing'],
   ['living-forecast-card', ForecastCard, 'Living Forecast', 'Next hours and days with animated icons'],
   ['living-nanoleaf-card', NanoleafCard, 'Living Nanoleaf', 'Light panels drawn in the shape of your wall'],
+  ['living-plant-card', PlantCard, 'Living Plant', 'What a plant needs: water, light or fertilizer'],
   ['living-standing-desk-card', StandingDeskCard, 'Living Standing Desk', 'Desk that goes up and down with the real one'],
   ['living-dehumidifier-orb', DehumidifierOrb, 'Living Dehumidifier Orb', 'Animated circle to add to another card'],
 ];

@@ -26,6 +26,7 @@ Home Assistant dashboard cards that show what your home is doing. The drum fills
 | [Presence](#presence) | `custom:living-presence-card` | Occupancy and motion sensors |
 | [Batteries](#batteries) | `custom:living-battery-card` | Every battery at home |
 | [Forecast](#forecast) | `custom:living-forecast-card` | Weather entities |
+| [Plant](#plant) | `custom:living-plant-card` | Houseplants and bonsais with a soil sensor |
 | [Nanoleaf](#nanoleaf) | `custom:living-nanoleaf-card` | Triangle light panels |
 | [Standing desk](#standing-desk) | `custom:living-standing-desk-card` | Motorised desks |
 | [Dehumidifier orb](#dehumidifier-orb) | `custom:living-dehumidifier-orb` | An animated circle for your own card |
@@ -282,6 +283,28 @@ days: 5
 |---|---|---|
 | `entity` | **Required** | Weather entity with daily or hourly forecasts |
 | `days` | `5` | Days to show |
+
+## Plant
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/plant-dark.webp"><img alt="Plant cards: healthy, thirsty and just watered" src="assets/plant-light.webp"></picture>
+
+Needs the [Plant Monitor](https://github.com/Olen/homeassistant-plant) integration, which knows the ideal range of each species.
+
+```yaml
+type: custom:living-plant-card
+entity: plant.juniper
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Plant of the integration |
+| `picture` | Photo of the plant | Another photo for the circle, such as `/local/juniper.jpg` |
+| `shape` | | A drawing instead of the photo: `leafy` or `bonsai` |
+
+- The blue ring is the moisture of the soil; in the drawings it is water. The plant fades when it is thirsty, the sun comes out when it gets enough light, and it rains for two hours after a watering.
+- The line shows the last 14 days of moisture over the ideal range, so waterings are the jumps.
+- Light is the sum of the last 24 hours. A reading outside its range is shown as a share of the limit: *38 % of the minimum*.
+- The next watering appears only when the integration trusts its own forecast.
 
 ## Nanoleaf
 

@@ -44,7 +44,7 @@ for (const width of [360, 412, 1280]) {
 test('cards are registered for the card picker', async ({ page }) => {
   await open(page, 'only=washer');
   const cards = await page.evaluate(() => window.customCards.map((c) => ({ ...c, element: !!customElements.get(c.type) })));
-  expect(cards).toHaveLength(11);
+  expect(cards).toHaveLength(12);
   for (const c of cards) expect(c).toMatchObject({ element: true, name: expect.stringMatching(/^Living /), description: expect.any(String) });
 });
 
@@ -210,6 +210,53 @@ test('Fahrenheit homes get their unit and the right verdict', async ({ page }) =
   await expect(card(page, 'heating').locator('.w')).toHaveText('68.0°F');
   await card(page, 'heating').locator('.more').click();
   await expect(card(page, 'heating').locator('.set b')).toHaveText('71.0°');
+});
+
+test('a plant says what it needs, and looks like it', async ({ page }) => {
+  await open(page, 'only=plant,plant_dry,plant_watered');
+  const box = (id) => card(page, id).locator('ha-card'), pill = (id) => card(page, id).locator('.pill');
+  await expect(pill('plant')).toHaveText('Doing well');
+  await expect(box('plant')).toHaveClass('on bright');
+  await expect(card(page, 'plant').locator('.cells')).toContainText('next: tomorrow');
+  await expect(pill('plant_dry')).toHaveText('Thirsty · Too little light +1');
+  await expect(box('plant_dry')).toHaveClass('on dry');
+  await expect(card(page, 'plant_dry').locator('.cells')).toContainText('38 %of the minimum');
+  await expect(card(page, 'plant_dry').locator('.cells')).not.toContainText('next'); // the forecast is only a guess
+  await expect(box('plant_watered')).toHaveClass('on fresh bright');
+  await page.evaluate(() => { window.setState('sensor.juniper_soil', '55'); window.setState('plant.juniper', 'ok', { problems: [] }); window.setState('event.juniper_watered', new Date().toISOString()); });
+  await expect(pill('plant_dry')).toHaveText('Doing well');
+  await expect(box('plant_dry')).toHaveClass('on fresh');
+  await expect(card(page, 'plant_dry').locator('.num')).toHaveText('55');
+  await page.evaluate(() => window.setState('plant.juniper', 'unavailable'));
+  await expect(pill('plant_dry')).toHaveText('Offline');
+});
+
+test('the photo of the plant is used, unless there is none', async ({ page }) => {
+  await open(page, 'only=plant,plant_dry,plant_watered');
+  const orb = (id) => card(page, id).locator('.orb');
+  await expect(orb('plant_watered')).toHaveClass('orb photo');
+  await expect(orb('plant_watered').locator('.drawing')).toBeHidden();
+  await expect(orb('plant')).toHaveClass('orb');
+  await page.evaluate(() => window.setState('plant.juniper', null, { entity_picture: '/missing.jpg' }));
+  await expect(orb('plant_dry')).toHaveClass('orb'); // `shape` asks for the drawing
+  await page.evaluate(() => window.setState('plant.monstera', null, { entity_picture: '/missing.jpg' }));
+  await expect(orb('plant')).toHaveClass('orb');
+  await expect(orb('plant').locator('.drawing')).toBeVisible();
+});
+
+test('each part of a plant opens its own details', async ({ page }) => {
+  await open(page, 'only=plant');
+  await page.evaluate(() => { window.opened = []; document.addEventListener('hass-more-info', (e) => window.opened.push(e.detail.entityId)); });
+  for (const part of ['.name', '.chart', '.cells div:nth-child(1)', '.cells div:nth-child(2)', '.cells div:nth-child(3)']) await card(page, 'plant').locator(part).click();
+  expect(await page.evaluate(() => window.opened)).toEqual(['plant.monstera', 'sensor.monstera_soil', 'sensor.monstera_dli', 'sensor.monstera_food', 'event.monstera_watered']);
+});
+
+test('a plant without the integration data still shows its state', async ({ page }) => {
+  await page.goto('/?only=plant');
+  await page.evaluate(() => { const c = document.querySelector('[data-scene=plant]'); c.hass = { ...c._hass, callWS: () => Promise.reject(new Error('unknown_command')) }; c.setConfig({ entity: 'plant.monstera' }); });
+  await expect(card(page, 'plant').locator('.pill')).toHaveText('Doing well');
+  await expect(card(page, 'plant').locator('.num')).toHaveText('–');
+  await expect(card(page, 'plant').locator('ha-card')).not.toContainText(/NaN|undefined/);
 });
 
 test('a power reading does not restart the animations', async ({ page }) => {
