@@ -14,7 +14,7 @@ import { printerPhase } from '../../src/cards/printer.js';
 import { activeChip, spinOf } from '../../src/cards/purifier.js';
 import { deskPosition } from '../../src/cards/standing-desk.js';
 import { cleanOrder, lifeOf, pretty } from '../../src/cards/vacuum.js';
-import { clip, findCycles, hourlyMax, periodsOf } from '../../src/history.js';
+import { clip, DAY, findCycles, hourlyMax, knownStates, livePeriods, periodsOf } from '../../src/history.js';
 import { touchIntent } from '../../src/range.js';
 
 const MIN = 60e3, HOUR = 60 * MIN;
@@ -188,8 +188,8 @@ test('a projector without network is off, but music without network is a fault',
 
 test('the printer status is understood in the words of each brand', () => {
   const words = {
-    printing: ['printing', 'Printing', 'running', 'print_started', 'resuming'], preparing: ['preheating', 'preheating_completed', 'homing', 'homing_completed', 'leveling', 'prepare', 'slicing', 'file_transferring', 'loading_unloading'],
-    paused: ['paused', 'pausing', 'pause'], done: ['complete', 'finish', 'finished'], failed: ['stopped', 'stopping', 'error', 'failed', 'cancelled'], idle: ['idle', 'standby', 'ready', 'operational', 'unknown'], lost: ['unavailable', '', undefined],
+    printing: ['printing', 'Printing', 'running', 'print_started', 'resuming', 'exposing'], preparing: ['preheating', 'preheating_completed', 'homing', 'homing_completed', 'leveling', 'prepare', 'slicing', 'file_transferring', 'loading_unloading'],
+    paused: ['paused', 'pausing', 'pause'], done: ['complete', 'completed', 'print_complete', 'finish', 'finished'], failed: ['stopped', 'stopping', 'error', 'failed', 'cancelled'], idle: ['idle', 'standby', 'ready', 'operational', 'unknown'], lost: ['unavailable', 'offline', 'Offline', 'disconnected', '', undefined],
   };
   for (const [phase, all] of Object.entries(words)) for (const word of all) expect([word, printerPhase(word)]).toEqual([word, phase]);
 });
@@ -205,4 +205,17 @@ test('each hour keeps its highest value, also when it did not change', () => {
   expect(hours).toHaveLength(24);
   expect(hours.slice(0, 7)).toEqual([0, 0, 3, 1, 1, 0, 0]);
   expect(hourlyMax([], day)).toEqual(Array(24).fill(0));
+});
+
+describe('the current state corrects a late history', () => {
+  const now = 10 * DAY, min = 60e3, old = { a: now - 360 * min, b: now - 355 * min };
+  test('just opened, before the history knows', () => expect(livePeriods([old], true, now - min, now)).toEqual([old, { a: now - min, b: now }]));
+  test('just closed, before the history knows', () => expect(livePeriods([{ a: old.a, b: Infinity }], false, now - 5 * min, now)).toEqual([{ a: old.a, b: now - 5 * min }]));
+  test('a restart does not change since when it is open', () => expect(livePeriods([{ a: old.a, b: Infinity }], true, now - min, now)).toEqual([{ a: old.a, b: now }]));
+  test('open for days', () => expect(livePeriods([{ a: now - DAY, b: Infinity }], true, now - 3 * DAY, now)[0].a).toBe(now - 3 * DAY));
+  test('no history yet', () => { expect(livePeriods(undefined, true, 5, now)).toEqual([{ a: 5, b: now }]); expect(livePeriods(undefined, false, 5, now)).toEqual([]); });
+  test('losing the sensor does not open the door twice', () => {
+    const rows = ['off', 'on', 'unavailable', 'on', 'off'].map((s, i) => ({ s, lu: i }));
+    expect(periodsOf(knownStates(rows), 'on', Infinity)).toEqual([{ a: 1000, b: 4000 }]);
+  });
 });

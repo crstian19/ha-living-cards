@@ -55,7 +55,9 @@ export class VacuumCard extends LivingCard {
     $('.sets').onclick = (e) => e.stopPropagation();
     $('.sets').onchange = (e) => {
       const id = e.target.dataset.id, value = e.target.value;
-      if (id) this._hass.callService('select', 'select_option', { option: value }, { entity_id: id }); else this.call('vacuum', 'set_fan_speed', { fan_speed: value });
+      const sent = id ? this._hass.callService('select', 'select_option', { option: value }, { entity_id: id }) : this.call('vacuum', 'set_fan_speed', { fan_speed: value });
+      // A rejected order leaves the list on a value the robot does not have.
+      sent?.catch?.(() => { this._shown.sets = null; this.render(); });
     };
   }
   _option(x) { const id = `opt_${x}`, s = this.i.t(id); return s === id ? pretty(x) : s; }
@@ -73,7 +75,7 @@ export class VacuumCard extends LivingCard {
     const inside = c.rooms.find((r) => r.room === room)?.name ?? room, work = [area > 0 && `${nf(area, area < 10 ? 1 : 0)} m²`, time > 0 && `${nf(time, 0)} min`].filter(Boolean), charging = phase === 'docked' && battery < 100;
     const picked = ready ? c.rooms.filter((r) => this._picked.has(r.segment)) : [], life = (x) => num(x.entity);
     const [icon, label] = busy ? ['mdi:pause', t('pause')] : phase === 'paused' || phase === 'error' ? ['mdi:play', t('resume')] : ['mdi:play', picked.length === 1 ? t('clean_one', { room: picked[0].name }) : picked.length ? t('clean_rooms', { n: picked.length }) : t('clean_all')];
-    const set = (id, name, list, value) => `<label><span>${esc(name)}</span><select data-id="${esc(id)}"${phase === 'lost' ? ' disabled' : ''}>${list.map((x) => `<option value="${esc(x)}"${x === value ? ' selected' : ''}>${esc(this._option(x))}</option>`).join('')}</select></label>`;
+    const set = (id, name, list, value) => `<label><span>${esc(name)}</span><select data-id="${esc(id)}"${phase === 'lost' ? ' disabled' : ''}>${list.includes(value) ? '' : '<option value="" selected disabled>–</option>'}${list.map((x) => `<option value="${esc(x)}"${x === value ? ' selected' : ''}>${esc(this._option(x))}</option>`).join('')}</select></label>`;
     const speeds = st?.attributes.fan_speed_list || [];
     const v = {
       cls: `${phase} ${phase === 'lost' ? 'lost' : phase === 'idle' ? 'off' : 'on'}${charging ? ' charging' : ''}`, text: phase === 'cleaning' && inside && !['unknown', 'unavailable'].includes(room) ? `${t('vac_cleaning')} · ${inside}` : t(phase === 'lost' ? 'offline' : charging ? 'vac_charging' : `vac_${phase}`),

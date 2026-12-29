@@ -35,4 +35,16 @@ export function hourlyMax(history, end) {
   });
 }
 
+// The history arrives after the state and only covers a day, so the end of it is corrected with the current state.
+export function livePeriods(periods, on, changed, now) {
+  const out = (periods || []).map((x) => ({ ...x })), last = out[out.length - 1], open = last?.b === Infinity;
+  if (on && !open) out.push({ a: changed, b: Infinity });
+  else if (!on && open) last.b = Math.max(last.a, changed);
+  // A period that was already running a day ago began earlier than the history says.
+  else if (on && last.a <= now - DAY + 2 * REFRESH_MS) last.a = Math.min(last.a, changed);
+  return clip(out, now);
+}
+// Losing the sensor for a while neither opens nor closes a door.
+export const knownStates = (history) => history.filter((p) => !['unavailable', 'unknown'].includes(p.s));
+
 export const clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));

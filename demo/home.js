@@ -44,7 +44,7 @@ function history(id) {
 const cards = [];
 window.calls = [];
 const patch = (id, state, attributes = {}) => {
-  states = { ...states, [id]: { ...states[id], state: state ?? states[id].state, attributes: { ...states[id].attributes, ...attributes } } };
+  states = { ...states, [id]: { ...states[id], state: state ?? states[id].state, ...(state && state !== states[id].state ? { last_changed: new Date().toISOString() } : {}), attributes: { ...states[id].attributes, ...attributes } } };
   update();
 };
 function hass() {

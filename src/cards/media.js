@@ -1,5 +1,5 @@
 import { LivingCard, esc } from '../base.js';
-import { clip, dayPeriods } from '../history.js';
+import { dayPeriods, livePeriods } from '../history.js';
 import { bindRange } from '../range.js';
 import { BUTTON_STYLE, RANGE_STYLE, STYLE } from '../styles.js';
 
@@ -57,7 +57,7 @@ export class MediaCard extends LivingCard {
     $('.btns').onclick = (e) => {
       e.stopPropagation();
       const k = e.target.closest('button')?.dataset.k;
-      if (k) this.call('media_player', { power: AWAKE.includes(this._hass.states[c.entity]?.state) ? 'turn_off' : 'turn_on', previous: 'media_previous_track', next: 'media_next_track', play: 'media_play_pause' }[k]);
+      if (k) this.call('media_player', { power: AWAKE.includes(this._hass.states[c.entity]?.state) ? 'turn_off' : 'turn_on', previous: 'media_previous_track', next: 'media_next_track', play: mediaPhase(this._hass.states[c.entity]?.state, this._kind) === 'playing' ? 'media_pause' : 'media_play' }[k]);
     };
     bindRange($('input'), {
       preview: (v) => { this._drag = true; this._volume(v); },
@@ -65,20 +65,21 @@ export class MediaCard extends LivingCard {
       reset: () => { this._drag = false; this.render(); },
     });
   }
-  load() { return dayPeriods(this._hass, this._config.entity, this._kind === 'music' ? 'playing' : (s) => AWAKE.includes(s)); }
+  _inUse(state) { return this._kind === 'music' ? state === 'playing' : AWAKE.includes(state); }
+  load() { return dayPeriods(this._hass, this._config.entity, (s) => this._inUse(s)); }
   loaded(periods) { this._periods = periods ?? this._periods; }
   _volume(v) { const root = this.shadowRoot; root.querySelector('input').value = v; root.querySelector('input').style.setProperty('--v', `${v}%`); root.querySelector('.volume b').textContent = `${v} %`; }
   render() {
     const { t, when, hm, dur, strip } = this.i, st = this._hass.states[this._config.entity], a = st?.attributes || {}, now = Date.now(), music = this._kind === 'music', phase = mediaPhase(st?.state, this._kind);
     const awake = !['off', 'lost'].includes(phase), active = phase === 'playing' || phase === 'paused', on = music ? active : awake, can = (x) => awake && !!(a.supported_features & CAN[x]);
-    const periods = clip(this._periods, now), last = periods[periods.length - 1], start = last && now - last.b < 60e3 ? last.a : Date.parse(st?.last_changed);
+    const changed = Date.parse(st?.last_changed), used = this._inUse(st?.state), periods = livePeriods(this._periods, used, changed, now), last = periods[periods.length - 1], start = used ? last.a : changed;
     const title = a.media_title || (music ? '' : a.app_name) || '';
     const text = phase === 'lost' ? t('offline') : !on ? (last ? `${t('last_used')} ${when(last.b, now)}` : t(music ? 'idle' : 'off')) : `${t(phase === 'idle' ? 'on' : phase)}${phase === 'paused' ? '' : ` · ${t('since', { time: hm(start) })} (${dur(now - start)})`}`;
     const v = {
       cls: `kind-${this._kind} ${phase === 'lost' ? 'lost' : on ? 'on' : 'off'}${phase === 'playing' ? ' playing' : ''}`, text, state: phase === 'lost' ? '–' : on ? title || t('on') : t(music ? 'nothing_playing' : 'off'),
       hum: on ? [a.media_artist || a.media_series_title, a.media_title && !music ? a.app_name : music ? a.source : ''].filter(Boolean).join(' · ') : '', picture: music && active ? a.entity_picture || '' : '',
       strip: strip(periods, now, this._periods ? t(music ? 'playing_for' : 'on_for') : null), icon: phase === 'playing' ? 'mdi:pause' : 'mdi:play',
-      buttons: { power: awake ? can('off') : phase === 'off' && !!st && st.state !== 'unavailable' && !!(a.supported_features & CAN.on), previous: on && can('previous'), play: on && (can('play') || can('pause')), next: on && can('next') }, volume: on && can('volume') && typeof a.volume_level === 'number',
+      buttons: { power: awake ? can('off') : phase === 'off' && !!st && st.state !== 'unavailable' && !!(a.supported_features & CAN.on), previous: on && can('previous'), play: on && can(phase === 'playing' ? 'pause' : 'play'), next: on && can('next') }, volume: on && can('volume') && typeof a.volume_level === 'number',
     };
     const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
     if (old.cls !== v.cls) { $('ha-card').className = v.cls; $('ha-card').style.setProperty('--c', phase === 'lost' ? '219,68,55' : on ? COLOR[this._kind] : '158,158,158'); }

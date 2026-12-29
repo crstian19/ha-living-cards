@@ -310,6 +310,26 @@ test('the settings and the problems of the robot', async ({ page }) => {
   await expect(robot.locator('.warn')).toHaveText('Something new');
 });
 
+test('a robot setting never shows a value it does not have', async ({ page }) => {
+  await open(page, 'only=vacuum');
+  const speed = card(page, 'vacuum').locator('select').first(), water = card(page, 'vacuum').locator('select').nth(2);
+  await page.evaluate(() => window.setState('select.vacuum_water', 'unknown'));
+  await expect(water.locator('option:checked')).toHaveText('–');
+  await page.evaluate(() => { const c = document.querySelector('[data-scene=vacuum]'); c.hass = { ...c._hass, callService: () => Promise.reject(new Error('busy')) }; });
+  await speed.selectOption('max');
+  await expect(speed).toHaveValue('balanced');
+});
+
+test('without pause there is no pause button', async ({ page }) => {
+  await open(page, 'only=music');
+  const play = card(page, 'music').locator('[data-k=play]');
+  await page.evaluate(() => window.setState('media_player.music', null, { supported_features: 16384 | 4096 }));
+  await expect(play).toBeHidden();
+  await page.evaluate(() => window.setState('media_player.music', 'paused'));
+  await play.click();
+  expect(await calls(page)).toEqual([['media_player.media_play', {}]]);
+});
+
 test('a player shows only the buttons that work', async ({ page }) => {
   await open(page, 'only=projector,projector_off,music');
   const shown = (id) => card(page, id).locator('.btns button:visible').evaluateAll((all) => all.map((b) => b.dataset.k));
@@ -320,7 +340,7 @@ test('a player shows only the buttons that work', async ({ page }) => {
   await expect(card(page, 'projector_off').locator('.pill')).toContainText('Last used');
   await card(page, 'projector').locator('[data-k=play]').click();
   await card(page, 'projector').locator('[data-k=power]').click();
-  expect(await calls(page)).toEqual([['media_player.media_play_pause', {}], ['media_player.turn_off', {}]]);
+  expect(await calls(page)).toEqual([['media_player.media_pause', {}], ['media_player.turn_off', {}]]);
   await page.evaluate(() => { window.setState('media_player.music', 'unavailable'); window.setState('media_player.projector', 'off'); });
   await expect(card(page, 'music').locator('.pill')).toHaveText('Offline'); // music has no switch, so this is a fault
   expect(await shown('projector')).toEqual(['power']);
@@ -356,8 +376,9 @@ test('a door opens on screen, and an unknown state is not a closed door', async 
   await expect(door.locator('.state')).toHaveText('Closed');
   await page.evaluate(() => window.setState('binary_sensor.door', 'on'));
   await expect(door.locator('.state')).toHaveText('Open');
+  await expect(door.locator('.pill')).toContainText('(1 min)'); // not since the last time in the history
   await expect(door.locator('ha-card')).toHaveClass('on open');
-  await page.evaluate(() => { document.querySelector('[data-scene=door]').loaded([]); window.setState('binary_sensor.door', 'on', { n: 1 }); });
+  await page.evaluate(() => { document.querySelector('[data-scene=door]').loaded([{ a: Date.now() - 24 * 3600e3, b: Infinity }]); window.setState('binary_sensor.door', 'on', { n: 1 }); });
   await expect(door.locator('.hum')).toBeEmpty(); // open since yesterday is not "not opened today"
   await page.evaluate(() => window.setState('binary_sensor.door', 'unknown'));
   await expect(door.locator('.state')).toHaveText('–');

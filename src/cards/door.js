@@ -1,5 +1,5 @@
 import { LivingCard, esc } from '../base.js';
-import { clip, dayPeriods } from '../history.js';
+import { dayHistory, knownStates, livePeriods, periodsOf } from '../history.js';
 import { STYLE } from '../styles.js';
 
 const DOOR_STYLE = `
@@ -25,12 +25,12 @@ export class DoorCard extends LivingCard {
     root.innerHTML = `<style>${STYLE}${DOOR_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? this.i.t(this._window ? 'window' : 'door'))}</div><div class="state"></div><div class="hum"></div></div><div class="frame"><div class="leaf"></div></div></div><div class="strip"></div></ha-card>`;
     root.querySelector('ha-card').onclick = () => this.more(c.entity);
   }
-  load() { return dayPeriods(this._hass, this._config.entity, 'on'); }
+  async load() { return periodsOf(knownStates(await dayHistory(this._hass, this._config.entity)), 'on', Infinity); }
   loaded(periods) { this._periods = periods ?? this._periods; }
   render() {
     const { t, when, dur, strip } = this.i, st = this._hass.states[this._config.entity], now = Date.now(), lost = !st || !['on', 'off'].includes(st.state), open = st?.state === 'on', $ = (q) => this.shadowRoot.querySelector(q);
     // Home Assistant forgets when it changed on a restart; the history does not.
-    const periods = clip(this._periods, now), last = periods[periods.length - 1], since = lost ? 0 : open ? last?.a ?? Date.parse(st.last_changed) : last?.b ?? Date.parse(st.last_changed);
+    const changed = Date.parse(st?.last_changed), periods = livePeriods(this._periods, open, changed, now), last = periods[periods.length - 1], since = (open ? last?.a : last?.b) ?? changed;
     const midnight = new Date(now).setHours(0, 0, 0, 0), today = periods.filter((x) => x.a >= midnight).length;
     const v = {
       cls: `${lost ? 'lost' : open ? 'on open' : 'off'}${this._window ? ' window' : ''}`,

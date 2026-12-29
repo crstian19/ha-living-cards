@@ -1,5 +1,5 @@
 import { LivingCard, esc } from '../base.js';
-import { clip, dayPeriods } from '../history.js';
+import { dayPeriods, livePeriods } from '../history.js';
 import { ORB_STYLE, STYLE } from '../styles.js';
 
 const COLOR = { printing: '126,87,194', preparing: '255,152,0', paused: '214,140,0', done: '67,160,71', failed: '229,57,53', idle: '158,158,158', lost: '219,68,55' };
@@ -7,11 +7,11 @@ const COLOR = { printing: '126,87,194', preparing: '255,152,0', paused: '214,140
 // Every integration has its own names for the steps of a print.
 export function printerPhase(status) {
   const s = String(status ?? '').toLowerCase();
-  if (!s || s === 'unavailable') return 'lost';
+  if (!s || /^(unavailable|offline|disconnected)$/.test(s)) return 'lost';
   if (/pause|pausing/.test(s)) return 'paused';
   if (/error|fail|stopp|cancel/.test(s)) return 'failed';
-  if (/complete$|finish|success|^done/.test(s)) return 'done';
-  if (/^(printing|running|print_started|printing_recovery|resuming|lifting|dropping)$/.test(s)) return 'printing';
+  if (/^(print_)?completed?$|finish|success|^done/.test(s)) return 'done';
+  if (/^(printing|running|exposing|print_started|printing_recovery|resuming|lifting|dropping)$/.test(s)) return 'printing';
   if (/heat|level|homing|prepar|slicing|load|feeding|check|init|completed|testing|transfer/.test(s)) return 'preparing';
   return 'idle';
 }
@@ -48,7 +48,7 @@ export class PrinterCard extends LivingCard {
   render() {
     const { t, nf, dur, when, strip } = this.i, c = this._config, S = this._hass.states, now = Date.now(), num = (id) => parseFloat(S[id]?.state), known = (id) => { const s = S[id]?.state; return s && !['unknown', 'unavailable', 'none', ''].includes(s) ? s : ''; };
     const phase = printerPhase(S[c.status_entity]?.state), busy = ['printing', 'preparing', 'paused'].includes(phase), progress = num(c.progress_entity), p = phase === 'done' ? 100 : busy && !Number.isNaN(progress) ? Math.min(100, Math.max(0, progress)) : 0;
-    const left = num(c.remaining_entity) * ({ s: 1 / 60, h: 60, d: 1440 }[S[c.remaining_entity]?.attributes.unit_of_measurement] ?? 1), periods = clip(this._periods, now), last = periods[periods.length - 1];
+    const left = num(c.remaining_entity) * ({ s: 1 / 60, h: 60, d: 1440 }[S[c.remaining_entity]?.attributes.unit_of_measurement] ?? 1), periods = livePeriods(this._periods, busy, Date.parse(S[c.status_entity]?.last_changed), now), last = periods[periods.length - 1];
     const temp = (key, id) => { const v = num(id); return id && S[id] ? `<div data-e="${esc(id)}"><span>${t(key)}</span><b>${Number.isNaN(v) ? '–' : `${nf(v, 0)} ${esc(S[id].attributes.unit_of_measurement ?? '°C')}`}</b></div>` : ''; };
     const layer = num(c.layer_entity), layers = num(c.layers_entity);
     const v = {

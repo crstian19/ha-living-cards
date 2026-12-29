@@ -42,6 +42,17 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       return Math.max(0, ...points.filter((p, n) => p.a < to && (points[n + 1]?.a ?? Infinity) > from && !Number.isNaN(p.v)).map((p) => p.v));
     });
   }
+  function livePeriods(periods, on, changed, now) {
+    const out = (periods || []).map((x) => ({ ...x })), last = out[out.length - 1], open = last?.b === Infinity;
+    if (on && !open)
+      out.push({ a: changed, b: Infinity });
+    else if (!on && open)
+      last.b = Math.max(last.a, changed);
+    else if (on && last.a <= now - DAY + 2 * REFRESH_MS)
+      last.a = Math.min(last.a, changed);
+    return clip(out, now);
+  }
+  var knownStates = (history) => history.filter((p) => !["unavailable", "unknown"].includes(p.s));
   var clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));
 
   // src/i18n.js
@@ -609,7 +620,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       return { columns: 12, rows: "auto" };
     }
     call(domain, service, data = {}) {
-      this._hass.callService(domain, service, data, { entity_id: this._config.entity });
+      return this._hass.callService(domain, service, data, { entity_id: this._config.entity });
     }
     more(entityId) {
       this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
@@ -1146,15 +1157,15 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       root.innerHTML = `<style>${STYLE}${DOOR_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? this.i.t(this._window ? "window" : "door"))}</div><div class="state"></div><div class="hum"></div></div><div class="frame"><div class="leaf"></div></div></div><div class="strip"></div></ha-card>`;
       root.querySelector("ha-card").onclick = () => this.more(c.entity);
     }
-    load() {
-      return dayPeriods(this._hass, this._config.entity, "on");
+    async load() {
+      return periodsOf(knownStates(await dayHistory(this._hass, this._config.entity)), "on", Infinity);
     }
     loaded(periods) {
       this._periods = periods ?? this._periods;
     }
     render() {
       const { t, when, dur, strip } = this.i, st = this._hass.states[this._config.entity], now = Date.now(), lost = !st || !["on", "off"].includes(st.state), open = st?.state === "on", $ = (q) => this.shadowRoot.querySelector(q);
-      const periods = clip(this._periods, now), last = periods[periods.length - 1], since = lost ? 0 : open ? last?.a ?? Date.parse(st.last_changed) : last?.b ?? Date.parse(st.last_changed);
+      const changed = Date.parse(st?.last_changed), periods = livePeriods(this._periods, open, changed, now), last = periods[periods.length - 1], since = (open ? last?.a : last?.b) ?? changed;
       const midnight = new Date(now).setHours(0, 0, 0, 0), today = periods.filter((x) => x.a >= midnight).length;
       const v = {
         cls: `${lost ? "lost" : open ? "on open" : "off"}${this._window ? " window" : ""}`,
@@ -1466,7 +1477,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         e.stopPropagation();
         const k = e.target.closest("button")?.dataset.k;
         if (k)
-          this.call("media_player", { power: AWAKE.includes(this._hass.states[c.entity]?.state) ? "turn_off" : "turn_on", previous: "media_previous_track", next: "media_next_track", play: "media_play_pause" }[k]);
+          this.call("media_player", { power: AWAKE.includes(this._hass.states[c.entity]?.state) ? "turn_off" : "turn_on", previous: "media_previous_track", next: "media_next_track", play: mediaPhase(this._hass.states[c.entity]?.state, this._kind) === "playing" ? "media_pause" : "media_play" }[k]);
       };
       bindRange($("input"), {
         preview: (v) => {
@@ -1483,8 +1494,11 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         }
       });
     }
+    _inUse(state) {
+      return this._kind === "music" ? state === "playing" : AWAKE.includes(state);
+    }
     load() {
-      return dayPeriods(this._hass, this._config.entity, this._kind === "music" ? "playing" : (s) => AWAKE.includes(s));
+      return dayPeriods(this._hass, this._config.entity, (s) => this._inUse(s));
     }
     loaded(periods) {
       this._periods = periods ?? this._periods;
@@ -1498,7 +1512,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     render() {
       const { t, when, hm, dur, strip } = this.i, st = this._hass.states[this._config.entity], a = st?.attributes || {}, now = Date.now(), music = this._kind === "music", phase = mediaPhase(st?.state, this._kind);
       const awake = !["off", "lost"].includes(phase), active = phase === "playing" || phase === "paused", on = music ? active : awake, can = (x) => awake && !!(a.supported_features & CAN[x]);
-      const periods = clip(this._periods, now), last = periods[periods.length - 1], start = last && now - last.b < 60000 ? last.a : Date.parse(st?.last_changed);
+      const changed = Date.parse(st?.last_changed), used = this._inUse(st?.state), periods = livePeriods(this._periods, used, changed, now), last = periods[periods.length - 1], start = used ? last.a : changed;
       const title = a.media_title || (music ? "" : a.app_name) || "";
       const text = phase === "lost" ? t("offline") : !on ? last ? `${t("last_used")} ${when(last.b, now)}` : t(music ? "idle" : "off") : `${t(phase === "idle" ? "on" : phase)}${phase === "paused" ? "" : ` · ${t("since", { time: hm(start) })} (${dur(now - start)})`}`;
       const v = {
@@ -1509,7 +1523,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         picture: music && active ? a.entity_picture || "" : "",
         strip: strip(periods, now, this._periods ? t(music ? "playing_for" : "on_for") : null),
         icon: phase === "playing" ? "mdi:pause" : "mdi:play",
-        buttons: { power: awake ? can("off") : phase === "off" && !!st && st.state !== "unavailable" && !!(a.supported_features & CAN.on), previous: on && can("previous"), play: on && (can("play") || can("pause")), next: on && can("next") },
+        buttons: { power: awake ? can("off") : phase === "off" && !!st && st.state !== "unavailable" && !!(a.supported_features & CAN.on), previous: on && can("previous"), play: on && can(phase === "playing" ? "pause" : "play"), next: on && can("next") },
         volume: on && can("volume") && typeof a.volume_level === "number"
       };
       const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
@@ -2057,15 +2071,15 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   var COLOR2 = { printing: "126,87,194", preparing: "255,152,0", paused: "214,140,0", done: "67,160,71", failed: "229,57,53", idle: "158,158,158", lost: "219,68,55" };
   function printerPhase(status) {
     const s = String(status ?? "").toLowerCase();
-    if (!s || s === "unavailable")
+    if (!s || /^(unavailable|offline|disconnected)$/.test(s))
       return "lost";
     if (/pause|pausing/.test(s))
       return "paused";
     if (/error|fail|stopp|cancel/.test(s))
       return "failed";
-    if (/complete$|finish|success|^done/.test(s))
+    if (/^(print_)?completed?$|finish|success|^done/.test(s))
       return "done";
-    if (/^(printing|running|print_started|printing_recovery|resuming|lifting|dropping)$/.test(s))
+    if (/^(printing|running|exposing|print_started|printing_recovery|resuming|lifting|dropping)$/.test(s))
       return "printing";
     if (/heat|level|homing|prepar|slicing|load|feeding|check|init|completed|testing|transfer/.test(s))
       return "preparing";
@@ -2124,7 +2138,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         return s && !["unknown", "unavailable", "none", ""].includes(s) ? s : "";
       };
       const phase = printerPhase(S[c.status_entity]?.state), busy = ["printing", "preparing", "paused"].includes(phase), progress = num(c.progress_entity), p = phase === "done" ? 100 : busy && !Number.isNaN(progress) ? Math.min(100, Math.max(0, progress)) : 0;
-      const left = num(c.remaining_entity) * ({ s: 1 / 60, h: 60, d: 1440 }[S[c.remaining_entity]?.attributes.unit_of_measurement] ?? 1), periods = clip(this._periods, now), last = periods[periods.length - 1];
+      const left = num(c.remaining_entity) * ({ s: 1 / 60, h: 60, d: 1440 }[S[c.remaining_entity]?.attributes.unit_of_measurement] ?? 1), periods = livePeriods(this._periods, busy, Date.parse(S[c.status_entity]?.last_changed), now), last = periods[periods.length - 1];
       const temp = (key, id) => {
         const v = num(id);
         return id && S[id] ? `<div data-e="${esc(id)}"><span>${t(key)}</span><b>${Number.isNaN(v) ? "–" : `${nf(v, 0)} ${esc(S[id].attributes.unit_of_measurement ?? "°C")}`}</b></div>` : "";
@@ -2469,10 +2483,11 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       $(".sets").onclick = (e) => e.stopPropagation();
       $(".sets").onchange = (e) => {
         const id = e.target.dataset.id, value = e.target.value;
-        if (id)
-          this._hass.callService("select", "select_option", { option: value }, { entity_id: id });
-        else
-          this.call("vacuum", "set_fan_speed", { fan_speed: value });
+        const sent = id ? this._hass.callService("select", "select_option", { option: value }, { entity_id: id }) : this.call("vacuum", "set_fan_speed", { fan_speed: value });
+        sent?.catch?.(() => {
+          this._shown.sets = null;
+          this.render();
+        });
       };
     }
     _option(x) {
@@ -2495,7 +2510,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const inside = c.rooms.find((r) => r.room === room)?.name ?? room, work = [area > 0 && `${nf(area, area < 10 ? 1 : 0)} m²`, time > 0 && `${nf(time, 0)} min`].filter(Boolean), charging = phase === "docked" && battery < 100;
       const picked = ready ? c.rooms.filter((r) => this._picked.has(r.segment)) : [], life = (x) => num(x.entity);
       const [icon, label] = busy ? ["mdi:pause", t("pause")] : phase === "paused" || phase === "error" ? ["mdi:play", t("resume")] : ["mdi:play", picked.length === 1 ? t("clean_one", { room: picked[0].name }) : picked.length ? t("clean_rooms", { n: picked.length }) : t("clean_all")];
-      const set = (id, name, list, value) => `<label><span>${esc(name)}</span><select data-id="${esc(id)}"${phase === "lost" ? " disabled" : ""}>${list.map((x) => `<option value="${esc(x)}"${x === value ? " selected" : ""}>${esc(this._option(x))}</option>`).join("")}</select></label>`;
+      const set = (id, name, list, value) => `<label><span>${esc(name)}</span><select data-id="${esc(id)}"${phase === "lost" ? " disabled" : ""}>${list.includes(value) ? "" : '<option value="" selected disabled>–</option>'}${list.map((x) => `<option value="${esc(x)}"${x === value ? " selected" : ""}>${esc(this._option(x))}</option>`).join("")}</select></label>`;
       const speeds = st?.attributes.fan_speed_list || [];
       const v = {
         cls: `${phase} ${phase === "lost" ? "lost" : phase === "idle" ? "off" : "on"}${charging ? " charging" : ""}`,
