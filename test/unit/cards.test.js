@@ -12,13 +12,13 @@ import { DEFAULT_LAYOUT, paletteOf, panelShapes } from '../../src/cards/nanoleaf
 import { daysAgo, problemsOf, soilPath } from '../../src/cards/plant.js';
 import { printerPhase } from '../../src/cards/printer.js';
 import { activeChip, spinOf } from '../../src/cards/purifier.js';
-import { lockedState, openState, tyreState } from '../../src/cards/car-body.js';
+import { lockedState, openState, tyreRange, tyreState } from '../../src/cards/car-body.js';
 import { chargePhase, chargeSums } from '../../src/cards/car-charge.js';
 import { airMode } from '../../src/cards/car-climate.js';
 import { deskPosition } from '../../src/cards/standing-desk.js';
 import { cleanOrder, lifeOf, pretty } from '../../src/cards/vacuum.js';
 import { checkActions } from '../../src/actions.js';
-import { carPhase } from '../../src/car.js';
+import { carPhase, hoursLeft } from '../../src/car.js';
 import { clip, DAY, findCycles, hourlyMax, knownStates, livePeriods, periodsOf, readings, stepPath } from '../../src/history.js';
 import { touchIntent } from '../../src/range.js';
 
@@ -228,7 +228,7 @@ describe('the current state corrects a late history', () => {
 describe('car', () => {
   const st = (state, id = 'binary_sensor.x') => ({ state, entity_id: id });
   test('what it is doing', () => {
-    for (const [word, power, phase] of [['online', 0, 'parked'], ['driving', 0, 'driving'], ['Charging', 0, 'charging'], ['online', 7, 'charging'], ['asleep', 0, 'asleep'], ['suspended', NaN, 'asleep'], ['offline', 0, 'away'], ['unavailable', NaN, 'away'], [undefined, NaN, 'parked']]) expect([word, carPhase(word, power)]).toEqual([word, phase]);
+    for (const [word, power, phase] of [['online', 0, 'parked'], ['driving', 0, 'driving'], ['Charging', 0, 'charging'], ['online', 7, 'charging'], ['asleep', 0, 'asleep'], ['suspended', NaN, 'asleep'], ['offline', 0, 'away'], ['offline', 7.2, 'away'], ['unavailable', NaN, 'away'], [undefined, NaN, 'parked']]) expect([word, carPhase(word, power)]).toEqual([word, phase]);
   });
   test('nothing known is never shown as closed or locked', () => {
     expect(openState([st('unknown'), undefined])).toBe(null);
@@ -236,6 +236,15 @@ describe('car', () => {
     expect(lockedState(undefined)).toBe(null);
   });
   test('open parts are counted', () => expect(openState([st('on'), st('off'), st('open'), st('unavailable')])).toEqual({ open: 2, of: 3 }));
+  test('a part that is missing is not closed, one that moves is not closed', () => {
+    expect(openState([st('off'), st('unavailable')])).toBe(null);
+    expect(openState([st('opening', 'cover.boot')])).toEqual({ open: 1, of: 1 });
+    expect(openState([st('closed'), st('off')])).toEqual({ open: 0, of: 2 });
+  });
+  test('units', () => {
+    expect(tyreState(42, tyreRange('psi'))).toBe('fine'); expect(tyreState(30, tyreRange('psi'))).toBe('low'); expect(tyreState(290, tyreRange('kPa'))).toBe('fine');
+    expect(hoursLeft({ state: '90', attributes: { unit_of_measurement: 'min' } })).toBe(1.5); expect(hoursLeft(st('2'))).toBe(2);
+  });
   test('a lock sensor is on when it is not locked', () => {
     expect([lockedState(st('on')), lockedState(st('off'))]).toEqual([false, true]);
     expect(['locked', 'unlocked', 'locking', 'jammed', 'open'].map((x) => lockedState(st(x, 'lock.car')))).toEqual([true, false, false, false, false]);
@@ -247,6 +256,9 @@ describe('car', () => {
     expect(chargePhase(st('complete'), 0, st('on'))).toBe('done');
     expect(chargePhase(st('stopped'), 0, undefined)).toBe('plugged');
     expect(chargePhase(undefined, 3, undefined)).toBe('charging');
+    expect(chargePhase(st('on'), NaN, undefined)).toBe('charging');
+    expect(chargePhase(st('off'), NaN, undefined)).toBe('unplugged');
+    expect(chargePhase(st('charging'), 7, undefined, true)).toBe('plugged');
   });
   test('each tariff has its price', () => {
     const days = [[{ start: 0, change: 10 }, { start: 50, change: 5 }], [{ start: 50, change: 2 }]];

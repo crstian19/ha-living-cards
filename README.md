@@ -438,7 +438,7 @@ odometer_entity: sensor.car_odometer
 | `status_entity` | | `online`, `driving`, `charging`, `asleep`, `offline`... |
 | `since_entity` | When the status changed | Time of the last status change, for the date of old data |
 | `range_entity`, `odometer_entity`, `speed_entity` | | In any unit |
-| `power_entity`, `time_entity` | | Charging power, and hours to finish |
+| `power_entity`, `time_entity` | | Charging power, and time to finish |
 | `limit_entity` | | Charge limit in %, a mark on the bar |
 | `location_entity` | | Text under the battery |
 | `version_entity`, `update_entity` | | Software version, and whether there is a new one |
@@ -475,7 +475,7 @@ actions:
 | `doors_entity`, `windows_entity`, `trunk_entity`, `frunk_entity` | | Binary sensors or covers |
 | `doors`, `windows` | | Up to four entities, if your car tells them apart |
 | `tyres` | | Pressures: front left, front right, rear left, rear right |
-| `tyre_range` | `[2.5, 3.3]` | Lowest and highest good pressure, in the unit of the sensors |
+| `tyre_range` | 2.5 to 3.3 bar | `[lowest, highest]` good pressure, in the unit of the sensors |
 | `lock_entity`, `sentry_entity` | | Lock, and guard mode |
 | `picture`, `status_entity`, `since_entity` | | As in the car card |
 | `actions` | | Buttons, see below |
@@ -505,7 +505,7 @@ meters:
 | Option | Default | Description |
 |---|---|---|
 | `battery_entity` | **Required** | Battery level in % |
-| `charging_entity`, `power_entity`, `plugged_entity`, `time_entity` | | What the charge is doing |
+| `charging_entity`, `power_entity`, `plugged_entity`, `time_entity` | | What the charge is doing. `charging_entity` can be a text sensor or a binary sensor |
 | `limit_entity`, `current_entity` | | `number` entities for the charge limit and the current |
 | `limit_sensor`, `current_sensor` | | Sensors with the last value, for when the car sleeps |
 | `schedule_entity`, `schedule_name`, `schedule_hint` | | A switch or helper for scheduled charging |

@@ -51,15 +51,18 @@ export function suggest(states, entities = [], devices = [], areas = []) {
     else if (d === 'sensor' && KINDS[cls(s)] && a.state_class) add(s, 'metric-card', { entity: s.entity_id, kind: KINDS[cls(s)], name: name(s) });
   }
   // One set of car cards for each device that has a position and a battery.
-  for (const s of usable.filter((x) => sensor(x, 'battery') && inCar(x))) {
+  const batteryOf = new Map();
+  for (const s of usable.filter((x) => sensor(x, 'battery') && inCar(x) && !/12v|key|usable/.test(x.entity_id))) if (!batteryOf.has(dev(s)) || /level/.test(s.entity_id) && !/level/.test(batteryOf.get(dev(s)).entity_id)) batteryOf.set(dev(s), s);
+  for (const s of batteryOf.values()) {
     const all = siblings(s), find = (d, test) => all.find((x) => domain(x) === d && test.test(x.entity_id))?.entity_id;
     // Phones have a position and a battery too.
     if (!find('sensor', /odometer|tpms|ty[ri]e/) && !find('climate', /./)) continue;
-    const status = find('sensor', /(_state|_status)$/), title = deviceName(s) || name(s);
+    const states = ['online', 'asleep', 'offline', 'driving'], status = (all.find((x) => domain(x) === 'sensor' && (states.includes(x.state) || x.attributes.options?.some((o) => states.includes(o)))) || all.find((x) => domain(x) === 'sensor' && /(_state|_status)$/.test(x.entity_id) && !/charg|shift|door|ty[ri]e|update/.test(x.entity_id)))?.entity_id, title = deviceName(s) || name(s);
     add(s, 'car-card', { entity: s.entity_id, name: title, range_entity: find('sensor', /range/), status_entity: status, odometer_entity: find('sensor', /odometer/), power_entity: find('sensor', /charg.*power/), limit_entity: find('sensor', /charge_limit/) || find('number', /charge_limit/) }, 'ask for a photo of the car from the side, for picture');
     const tyres = ['fl|front_left', 'fr|front_right', 'rl|rear_left', 'rr|rear_right'].map((x) => all.find((y) => sensor(y, 'pressure') && new RegExp(`(${x})(_|$)`).test(y.entity_id))?.entity_id);
-    const lock = find('lock', /./), doors = find('binary_sensor', /doors?(_open)?$/), windows = find('binary_sensor', /windows?(_open)?$/);
-    if (doors || windows || tyres.every(Boolean)) add(s, 'car-body-card', { tyres: tyres.every(Boolean) ? tyres : undefined, doors_entity: doors, windows_entity: windows, trunk_entity: find('binary_sensor', /trunk|boot/), lock_entity: lock, status_entity: status }, 'actions are optional: ask which orders to add');
+    const lock = find('lock', /./), part = (many, test) => { const ids = all.filter((x) => domain(x) === 'binary_sensor' && test.test(x.entity_id)).map((x) => x.entity_id), sum = ids.find((id) => new RegExp(`${many}(_open)?$`).test(id)); return sum ? { [`${many}_entity`]: sum } : ids.length > 1 ? { [many]: ids.slice(0, 4) } : { [`${many}_entity`]: ids[0] }; };
+    const doors = part('doors', /(?<!port_|charge_)doors?(_open)?$/), windows = part('windows', /windows?(_open)?$/), some = (x) => Object.values(x).some(Boolean);
+    if (some(doors) || some(windows) || tyres.every(Boolean)) add(s, 'car-body-card', { tyres: tyres.every(Boolean) ? tyres : undefined, ...doors, ...windows, trunk_entity: find('binary_sensor', /trunk|boot/), lock_entity: lock, status_entity: status }, 'actions are optional: ask which orders to add');
     const charging = find('sensor', /charging(_state)?$/), limit = find('number', /charge_limit/);
     if (charging || limit) add(s, 'car-charge-card', { battery_entity: s.entity_id, charging_entity: charging, power_entity: find('sensor', /charg.*power/), limit_entity: limit, current_entity: find('number', /charg.*current/), status_entity: status }, 'meters need the price of each tariff');
     const climate = find('climate', /./);

@@ -1,5 +1,5 @@
 import { LivingCard, esc } from '../base.js';
-import { carPhase, known, num, oldData } from '../car.js';
+import { carPhase, hoursLeft, known, num, oldData } from '../car.js';
 import { DAY, dayHistory, readings, stepPath } from '../history.js';
 import { ORB_STYLE, STYLE, orbHtml } from '../styles.js';
 import { batteryColor } from './battery.js';
@@ -37,14 +37,14 @@ export class CarCard extends LivingCard {
   loaded(data) { if (data) [this._battery, this._km] = data; }
   render() {
     const { t, nf, dur } = this.i, c = this._config, S = this._hass.states, now = Date.now(), unit = (id) => S[id]?.attributes.unit_of_measurement ?? '';
-    const soc = num(S[c.entity]), range = num(S[c.range_entity]), power = num(S[c.power_entity]), left = num(S[c.time_entity]), speed = num(S[c.speed_entity]), limit = num(S[c.limit_entity]), km = num(S[c.odometer_entity]);
+    const soc = num(S[c.entity]), range = num(S[c.range_entity]), power = num(S[c.power_entity]), left = hoursLeft(S[c.time_entity]), speed = num(S[c.speed_entity]), limit = num(S[c.limit_entity]), km = num(S[c.odometer_entity]), last = Number.isNaN(km) ? this._km?.at(-1)?.v : km;
     const phase = carPhase(S[c.status_entity]?.state, power), old = oldData(this), first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : '';
     const v = {
       cls: `${phase} ${phase === 'away' ? 'old' : 'on'}${this._plain ? ' plain' : ''}${phase === 'charging' ? ' p-water' : ''}`, color: COLOR[phase] ?? batteryColor(soc), battery: batteryColor(Number.isNaN(soc) ? 100 : soc),
-      pill: phase === 'away' ? `${t('offline')} · ${old[0].toLowerCase()}${old.slice(1)}` : [t(`car_${phase}`), phase === 'charging' && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === 'charging' && left > 0 && t('time_left', { time: dur(left * 3600e3) }), phase === 'driving' && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(' · '),
+      pill: phase === 'away' ? `${t('offline')} · ${old[0].toLowerCase()}${old.slice(1)}` : [t(`car_${phase}`), phase === 'asleep' && old && `${old[0].toLowerCase()}${old.slice(1)}`, phase === 'charging' && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === 'charging' && left > 0 && t('time_left', { time: dur(left * 3600e3) }), phase === 'driving' && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(' · '),
       num: Number.isNaN(soc) ? '–' : nf(soc, 0), hum: known(S[c.location_entity]) ? S[c.location_entity].state : '', far: Number.isNaN(range) ? '' : `${nf(range, 0)} ${esc(unit(c.range_entity))}<span>${t('range')}</span>`,
       soc: `<i style="width:${Number.isNaN(soc) ? 0 : soc}%"></i>${limit > 0 && limit < 100 ? `<b style="left:${limit}%" title="${t('limit')}"></b>` : ''}`, line,
-      trip: km - first >= 1 ? t('driven', { n: `${nf(km - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? '' : t('not_driven'),
+      trip: last - first >= 1 ? t('driven', { n: `${nf(last - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? '' : t('not_driven'),
       cells: (Number.isNaN(km) ? '' : `<div data-e="${esc(c.odometer_entity)}"><span>${t('odometer')}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === 'on' ? t('update_ready') : t('software')}</span><b>${esc(S[c.version_entity].state)}</b></div>` : ''),
     };
     const root = this.shadowRoot, shown = this._shown, $ = (q) => root.querySelector(q), card = $('ha-card');

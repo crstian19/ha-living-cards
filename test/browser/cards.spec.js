@@ -455,6 +455,40 @@ test('the limit, the temperature and the seats are sent by their button', async 
   expect(await targets(page)).toEqual([['number.set_value', { value: 90 }, 'number.ev_limit'], ['climate.set_temperature', { temperature: 21.5 }, 'climate.car'], ['select.select_option', { option: 'low' }, 'select.car_left']]);
 });
 
+test('several seats are sent together, and only the seats', async ({ page }) => {
+  await open(page, 'only=car_climate');
+  const climate = card(page, 'car_climate');
+  await page.evaluate(() => { window.opened = 0; document.addEventListener('hass-more-info', () => { window.opened++; }); });
+  await climate.locator('select').nth(0).selectOption('low');
+  await climate.locator('select').nth(1).selectOption('medium');
+  await climate.locator('.save').click();
+  expect(await targets(page)).toEqual([['select.select_option', { option: 'low' }, 'select.car_left'], ['select.select_option', { option: 'medium' }, 'select.car_right']]);
+  expect(await page.evaluate(() => window.opened)).toBe(0);
+});
+
+test('a proposal is gone when the page comes back', async ({ page }) => {
+  await open(page, 'only=car_charge,car_climate');
+  await card(page, 'car_climate').locator('.more').click();
+  await card(page, 'car_charge').locator('[data-k=limit] input').fill('90');
+  await page.evaluate(() => { for (const el of document.querySelectorAll('[data-scene]')) { const at = el.parentNode; el.remove(); at.append(el); } });
+  await expect(card(page, 'car_climate').locator('.ctl .apply')).toBeHidden();
+  await expect(card(page, 'car_charge').locator('[data-k=limit] .apply')).toBeHidden();
+});
+
+test('missing readings of a car are not good news', async ({ page }) => {
+  await open(page, 'only=car,car_body,car_charge');
+  await page.evaluate(() => {
+    for (const id of ['binary_sensor.door_fl', 'binary_sensor.car_trunk']) window.setState(id, 'off');
+    window.setState('sensor.tyre_rl', '2.9'); window.setState('sensor.car_km', 'unavailable'); window.setState('sensor.ev_night', '212000', { unit_of_measurement: 'Wh' });
+  });
+  const pill = card(page, 'car_body').locator('.pill');
+  await expect(pill).toHaveText('All closed');
+  await page.evaluate(() => window.setState('binary_sensor.car_windows', 'unavailable'));
+  await expect(pill).toHaveText('No data');
+  await expect(card(page, 'car').locator('.trip')).toContainText('338 km');
+  await expect(card(page, 'car_charge').locator('.cells')).toContainText('273 kWh');
+});
+
 test('a car without network shows its last values, with their date', async ({ page }) => {
   await open(page, 'only=car_away');
   await expect(card(page, 'car_away').locator('.pill')).toContainText('Offline · last data: yesterday');

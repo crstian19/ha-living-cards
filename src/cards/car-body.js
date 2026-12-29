@@ -4,11 +4,13 @@ import { known, num, oldData } from '../car.js';
 import { BUTTON_STYLE, STYLE } from '../styles.js';
 
 const SPOTS = ['tyre_fl', 'tyre_fr', 'tyre_rl', 'tyre_rr'], GROUPS = [['doors', 'mdi:car-door'], ['windows', 'mdi:car-windshield-outline'], ['trunk', 'mdi:car-back'], ['frunk', 'mdi:car']];
-// Some cars tell each door apart and others only that one is open. Null when nothing is known.
+// Some cars tell each door apart and others only that one is open. Null when a missing one could be open.
 export function openState(states) {
-  const list = states.filter(known), open = list.filter((s) => s.state === 'on' || s.state === 'open').length;
-  return list.length ? { open, of: list.length } : null;
+  const list = states.filter(known), open = list.filter((s) => !['off', 'closed'].includes(s.state)).length; // opening and closing count too
+  return open || (list.length && list.length === states.length) ? { open, of: list.length } : null;
 }
+const PER_BAR = { bar: 1, psi: 14.5038, kPa: 100, hPa: 1000, Pa: 1e5 };
+export const tyreRange = (unit) => [2.5, 3.3].map((v) => v * (PER_BAR[unit] ?? 1));
 export const tyreState = (v, [min, max]) => (Number.isNaN(v) ? 'none' : v < min ? 'low' : v > max ? 'high' : 'fine');
 // A lock sensor is `on` when it is not locked; a lock entity says so in words.
 export const lockedState = (st) => (!known(st) ? null : st.entity_id?.startsWith('lock.') || st.state.includes('lock') ? st.state === 'locked' : st.state === 'off');
@@ -24,8 +26,8 @@ export class CarBodyCard extends LivingCard {
   static getStubConfig() { return { tyres: [] }; }
   parse(config) {
     for (const key of ['tyres', 'doors', 'windows']) if (config[key] !== undefined && (!Array.isArray(config[key]) || config[key].length > 4)) throw new Error(`${key} must be a list of up to four entities`);
-    const c = { tyres: [], doors: [], windows: [], actions: [], tyre_range: [2.5, 3.3], ...config };
-    if (!Array.isArray(c.tyre_range) || c.tyre_range.length !== 2) throw new Error('tyre_range must be [lowest, highest]');
+    const c = { tyres: [], doors: [], windows: [], actions: [], ...config };
+    if (c.tyre_range !== undefined && (!Array.isArray(c.tyre_range) || c.tyre_range.length !== 2)) throw new Error('tyre_range must be [lowest, highest]');
     checkActions(c.actions);
     return c;
   }
@@ -45,12 +47,12 @@ export class CarBodyCard extends LivingCard {
   render() {
     const { t, nf } = this.i, c = this._config, S = this._hass.states, root = this.shadowRoot, $ = (q) => root.querySelector(q);
     const ids = { doors: [...c.doors, c.doors_entity], windows: [...c.windows, c.windows_entity], trunk: [c.trunk_entity], frunk: [c.frunk_entity] };
-    const groups = GROUPS.map(([key, icon]) => { const own = ids[key].filter(Boolean); return { key, icon, id: own.find((id) => ['on', 'open'].includes(S[id]?.state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) }; }).filter((g) => g.has);
-    const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x) => tyreState(x, c.tyre_range));
+    const groups = GROUPS.map(([key, icon]) => { const own = ids[key].filter(Boolean); return { key, icon, id: own.find((id) => known(S[id]) && !['off', 'closed'].includes(S[id].state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) }; }).filter((g) => g.has);
+    const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x, i) => tyreState(x, c.tyre_range ?? tyreRange(S[c.tyres[i]]?.attributes.unit_of_measurement)));
     const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes('low') && 'tyre_low', tyres.includes('high') && 'tyre_high'].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
     const word = (g) => (!g.now ? '–' : g.now.open ? (g.now.of > 1 && g.key === 'doors' && c.doors.length ? t('n_open', { n: g.now.open }) : t(`open_${g.key}`)) : t(`closed_${g.key}`));
     const v = {
-      pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ''}${issues.length > 2 ? ` +${issues.length - 2}` : ''}` : t(!seen ? 'no_data' : groups.length ? 'all_closed' : 'tyres_fine'), color: issues.length ? '240,140,0' : seen ? '67,160,71' : '158,158,158', stamp: oldData(this),
+      pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ''}${issues.length > 2 ? ` +${issues.length - 2}` : ''}` : t(!seen || groups.some((g) => !g.now) ? 'no_data' : groups.length ? 'all_closed' : 'tyres_fine'), color: issues.length ? '240,140,0' : seen && groups.every((g) => g.now) ? '67,160,71' : '158,158,158', stamp: oldData(this),
       parts: groups.map((g) => `<div class="part${g.now?.open ? ' open' : ''}" data-e="${esc(g.id)}"><ha-icon icon="${g.icon}"></ha-icon><div><span>${t(g.key)}</span><b>${word(g)}</b></div></div>`).join(''),
       tyres: values.map((x, i) => `<div class="p ${tyres[i]}" data-e="${esc(c.tyres[i])}"><b>${Number.isNaN(x) ? '–' : nf(x, x < 10 ? 2 : 0)}</b><span>${t(SPOTS[i])}</span></div>`).join(''),
       facts: (locked === null ? '' : `<span class="${locked ? '' : 'bad'}"><ha-icon icon="mdi:${locked ? 'lock' : 'lock-open-variant'}"></ha-icon><b>${t(locked ? 'locked' : 'unlocked')}</b></span>`) + (known(S[c.sentry_entity]) ? `<span><ha-icon icon="mdi:cctv"></ha-icon><b>${t(S[c.sentry_entity].state === 'on' ? 'sentry_on' : 'sentry_off')}</b></span>` : ''),

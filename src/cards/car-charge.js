@@ -1,13 +1,14 @@
 import { ACTION_STYLE, actionsHtml, askFirst, bindActions, checkActions, renderActions } from '../actions.js';
 import { LivingCard, esc } from '../base.js';
-import { known, num, oldData } from '../car.js';
+import { away, hoursLeft, known, num, oldData } from '../car.js';
 import { bindRange } from '../range.js';
 import { BUTTON_STYLE, ORB_STYLE, RANGE_STYLE, STYLE, orbHtml } from '../styles.js';
 
 const COLOR = { charging: '0,190,140', done: '67,160,71', plugged: '33,150,243', unplugged: '158,158,158' };
-export function chargePhase(status, power, plugged) {
-  const s = known(status) ? status.state.toLowerCase() : '';
-  if (power > 0 || s === 'charging' || s === 'starting') return 'charging';
+export function chargePhase(status, power, plugged, gone = false) {
+  const s = known(status) ? status.state.toLowerCase() : '', charging = ['charging', 'starting', 'on'].includes(s);
+  if (gone && (charging || power > 0)) return 'plugged'; // it was charging when the connection was lost
+  if (power > 0 || charging) return 'charging';
   if (s === 'complete') return 'done';
   return plugged?.state === 'on' || ['stopped', 'no_power'].includes(s) ? 'plugged' : 'unplugged';
 }
@@ -18,6 +19,7 @@ export function chargeSums(meters, days, midnight, month) {
   return { today: add(sum(midnight)), month: add(sum(month)) };
 }
 
+const KWH = { Wh: 0.001, kWh: 1, MWh: 1000 };
 const SLIDERS = [['limit', 'charge_limit', '%'], ['current', 'charge_current', 'A']];
 const CHARGE_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .state{font-size:1.7em;font-weight:700;line-height:1.3} .main>div:first-child{min-width:0}
@@ -33,10 +35,10 @@ export class CarChargeCard extends LivingCard {
     if (config.meters !== undefined && (!Array.isArray(config.meters) || config.meters.some((m) => !m.entity || !m.name))) throw new Error('every meter needs entity and name');
     return { meters: [], ...config, actions: checkActions(config.actions ?? []) };
   }
-  watched() { const c = this._config; return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.current_entity, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean); }
+  watched() { const c = this._config; return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.current_entity, c.current_sensor, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean); }
   getCardSize() { return 7; }
   forget() { this._sums = undefined; this._new = {}; clearTimeout(this._wait); }
-  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._wait); this._new = {}; }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._wait); this._new = {}; if (this.i) this.render(); }
   build() {
     const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q), sliders = SLIDERS.filter(([k]) => c[`${k}_entity`]);
     root.innerHTML = `<style>${STYLE}${ORB_STYLE}${RANGE_STYLE}${BUTTON_STYLE}${ACTION_STYLE}${CHARGE_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t('charge'))}</div><div class="state"></div><div class="hum"></div></div>${orbHtml('mdi:ev-station')}</div>
@@ -63,8 +65,8 @@ export class CarChargeCard extends LivingCard {
   loaded(sums) { this._sums = sums ?? this._sums; }
   render() {
     const { t, nf, dur, money } = this.i, c = this._config, S = this._hass.states, unit = (id) => S[id]?.attributes.unit_of_measurement ?? '';
-    const soc = num(S[c.battery_entity]), power = num(S[c.power_entity]), left = num(S[c.time_entity]), phase = chargePhase(S[c.charging_entity], power, S[c.plugged_entity]), stamp = oldData(this);
-    const totals = c.meters.map((m) => ({ ...m, kwh: num(S[m.entity]) || 0 })), all = totals.reduce((n, m) => n + m.kwh, 0), cost = totals.reduce((n, m) => n + m.kwh * (m.price ?? 0), 0);
+    const soc = num(S[c.battery_entity]), power = num(S[c.power_entity]), left = hoursLeft(S[c.time_entity]), phase = chargePhase(S[c.charging_entity], power, S[c.plugged_entity], away(S[c.status_entity])), stamp = oldData(this);
+    const totals = c.meters.map((m) => ({ ...m, kwh: (num(S[m.entity]) || 0) * (KWH[unit(m.entity)] ?? 1) })), all = totals.reduce((n, m) => n + m.kwh, 0), cost = totals.reduce((n, m) => n + m.kwh * (m.price ?? 0), 0);
     const cell = (label, x) => `<div><span>${t(label)}</span><b>${nf(x.kwh, x.kwh < 100 ? 1 : 0)} kWh</b><small>${money(x.cost, c.currency)}</small></div>`;
     const v = {
       phase, pill: stamp || (phase === 'charging' && left > 0 ? t('time_left', { time: dur(left * 3600e3) }) : phase === 'charging' ? t('car_charging') : t(phase === 'done' ? 'charge_done' : 'charge_idle')),
