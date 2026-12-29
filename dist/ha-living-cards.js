@@ -19,9 +19,9 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     return out;
   }
   function periodsOf(history, value, end) {
-    const out = [];
+    const out = [], hit = typeof value === "function" ? value : (s) => s === value;
     history.forEach((p, i) => {
-      if (p.s === value) {
+      if (hit(p.s)) {
         const a = p.lu * 1000, b = i + 1 < history.length ? history[i + 1].lu * 1000 : end, last = out[out.length - 1];
         if (last && last.b === a)
           last.b = b;
@@ -31,10 +31,28 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     });
     return out;
   }
-  async function dayPeriods(hass, id, value) {
-    const end = Date.now(), h = await hass.callWS({ type: "history/history_during_period", start_time: new Date(end - DAY).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true });
-    return periodsOf(h[id] || [], value, Infinity);
+  async function dayHistory(hass, id, end = Date.now()) {
+    return (await hass.callWS({ type: "history/history_during_period", start_time: new Date(end - DAY).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true }))[id] || [];
   }
+  var dayPeriods = async (hass, id, value) => periodsOf(await dayHistory(hass, id), value, Infinity);
+  function hourlyMax(history, end) {
+    const points = history.map((p) => ({ v: parseFloat(p.s), a: p.lu * 1000 }));
+    return Array.from({ length: 24 }, (_, i) => {
+      const from = end - (24 - i) * 3600000, to = from + 3600000;
+      return Math.max(0, ...points.filter((p, n) => p.a < to && (points[n + 1]?.a ?? Infinity) > from && !Number.isNaN(p.v)).map((p) => p.v));
+    });
+  }
+  function livePeriods(periods, on, changed, now) {
+    const out = (periods || []).map((x) => ({ ...x })), last = out[out.length - 1], open = last?.b === Infinity;
+    if (on && !open)
+      out.push({ a: changed, b: Infinity });
+    else if (!on && open)
+      last.b = Math.max(last.a, changed);
+    else if (on && last.a <= now - DAY + 2 * REFRESH_MS)
+      last.a = Math.min(last.a, changed);
+    return clip(out, now);
+  }
+  var knownStates = (history) => history.filter((p) => !["unavailable", "unknown"].includes(p.s));
   var clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));
 
   // src/i18n.js
@@ -163,7 +181,98 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       days_ago: "{n} days ago",
       next_time: "next: {day}",
       of_minimum: "of the minimum",
-      of_maximum: "of the maximum"
+      of_maximum: "of the maximum",
+      door: "Door",
+      window: "Window",
+      is_open: "Open",
+      is_closed: "Closed",
+      open_for: "open",
+      not_opened: "not opened",
+      closed_all_day: "Closed all day",
+      opened_never: "Not opened today",
+      opened_once: "Opened once today",
+      opened_times: "Opened {n} times today",
+      projector: "Projector",
+      tv: "TV",
+      music: "Music",
+      playing: "Playing",
+      paused: "Paused",
+      nothing_playing: "Nothing playing",
+      playing_for: "playing",
+      volume: "Volume",
+      previous: "Previous",
+      next: "Next",
+      play_pause: "Play or pause",
+      viewers: "Streaming",
+      m_nobody: "Nobody watching",
+      m_watching: "Watching",
+      printer: "3D printer",
+      printer_printing: "Printing",
+      printer_preparing: "Getting ready",
+      printer_paused: "Paused",
+      printer_done: "Finished",
+      printer_failed: "Stopped",
+      printer_idle: "Idle",
+      printer_ready: "Ready",
+      printing_for: "printing",
+      time_left: "{time} left",
+      nozzle: "Nozzle",
+      bed: "Bed",
+      layer: "Layer",
+      vacuum: "Vacuum",
+      battery: "battery",
+      map: "Map",
+      vac_cleaning: "Cleaning",
+      vac_returning: "Going home",
+      vac_paused: "Paused",
+      vac_error: "Needs help",
+      vac_docked: "At its dock",
+      vac_charging: "Charging",
+      vac_idle: "Idle",
+      last_clean: "Last: {time}",
+      clean_all: "Clean everything",
+      clean_one: "Clean: {room}",
+      clean_rooms: "Clean {n} rooms",
+      pause: "Pause",
+      resume: "Continue",
+      go_home: "Back to the dock",
+      locate: "Find it",
+      suction: "Suction",
+      part_clean: "Clean it",
+      part_replace: "Replace it",
+      opt_off: "Off",
+      opt_quiet: "Quiet",
+      opt_balanced: "Balanced",
+      opt_turbo: "Turbo",
+      opt_max: "Max",
+      opt_max_plus: "Max+",
+      opt_smart_mode: "Smart",
+      opt_custom: "Custom",
+      opt_low: "Low",
+      opt_medium: "Medium",
+      opt_high: "High",
+      opt_custom_water_flow: "Custom flow",
+      opt_vacuum: "Vacuum",
+      opt_mop: "Mop",
+      opt_vac_and_mop: "Vac + mop",
+      opt_standard: "Standard",
+      opt_deep: "Deep",
+      opt_deep_plus: "Deep+",
+      opt_fast: "Fast",
+      err_waste_water_tank_full: "Dock: empty the dirty water",
+      err_cleaning_tank_full_or_blocked: "Dock: cleaning tray full or blocked",
+      err_water_empty: "Dock: out of clean water",
+      err_duct_blockage: "Dock: duct blocked",
+      err_no_dustbin: "The dustbin is missing",
+      err_dirty_tank_latch_open: "Dock: dirty water tank open",
+      err_robot_trapped: "The robot is trapped",
+      err_main_brush_jammed: "Main brush jammed",
+      err_side_brush_jammed: "Side brush jammed",
+      err_wheels_jammed: "Wheels jammed",
+      err_wheels_suspended: "The wheels do not touch the floor",
+      err_bumper_stuck: "Bumper stuck",
+      err_lidar_blocked: "Laser blocked",
+      err_low_battery: "Low battery"
     },
     es: {
       offline: "Sin conexión",
@@ -289,7 +398,98 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       days_ago: "Hace {n} días",
       next_time: "próximo: {day}",
       of_minimum: "del mínimo",
-      of_maximum: "del máximo"
+      of_maximum: "del máximo",
+      door: "Puerta",
+      window: "Ventana",
+      is_open: "Abierta",
+      is_closed: "Cerrada",
+      open_for: "abierta",
+      not_opened: "sin abrir",
+      closed_all_day: "Cerrada todo el día",
+      opened_never: "Hoy no se ha abierto",
+      opened_once: "Abierta 1 vez hoy",
+      opened_times: "Abierta {n} veces hoy",
+      projector: "Proyector",
+      tv: "Tele",
+      music: "Música",
+      playing: "Reproduciendo",
+      paused: "En pausa",
+      nothing_playing: "Nada sonando",
+      playing_for: "sonando",
+      volume: "Volumen",
+      previous: "Anterior",
+      next: "Siguiente",
+      play_pause: "Reproducir o pausar",
+      viewers: "Streaming",
+      m_nobody: "Nadie viendo",
+      m_watching: "Viendo algo",
+      printer: "Impresora 3D",
+      printer_printing: "Imprimiendo",
+      printer_preparing: "Preparándose",
+      printer_paused: "En pausa",
+      printer_done: "Terminada",
+      printer_failed: "Detenida",
+      printer_idle: "En reposo",
+      printer_ready: "Lista",
+      printing_for: "imprimiendo",
+      time_left: "quedan {time}",
+      nozzle: "Boquilla",
+      bed: "Cama",
+      layer: "Capa",
+      vacuum: "Robot aspirador",
+      battery: "batería",
+      map: "Mapa",
+      vac_cleaning: "Limpiando",
+      vac_returning: "Volviendo a la base",
+      vac_paused: "En pausa",
+      vac_error: "Necesita ayuda",
+      vac_docked: "En la base",
+      vac_charging: "Cargando",
+      vac_idle: "En reposo",
+      last_clean: "Última: {time}",
+      clean_all: "Limpiar todo",
+      clean_one: "Limpiar: {room}",
+      clean_rooms: "Limpiar {n} habitaciones",
+      pause: "Pausar",
+      resume: "Seguir",
+      go_home: "Volver a la base",
+      locate: "Localizar",
+      suction: "Succión",
+      part_clean: "Toca limpiar",
+      part_replace: "Toca cambiar",
+      opt_off: "Apagado",
+      opt_quiet: "Silencio",
+      opt_balanced: "Equilibrado",
+      opt_turbo: "Turbo",
+      opt_max: "Máximo",
+      opt_max_plus: "Máximo+",
+      opt_smart_mode: "Inteligente",
+      opt_custom: "Personalizado",
+      opt_low: "Bajo",
+      opt_medium: "Medio",
+      opt_high: "Alto",
+      opt_custom_water_flow: "Caudal propio",
+      opt_vacuum: "Aspirar",
+      opt_mop: "Fregar",
+      opt_vac_and_mop: "Asp. y fregar",
+      opt_standard: "Normal",
+      opt_deep: "Profundo",
+      opt_deep_plus: "Profundo+",
+      opt_fast: "Rápido",
+      err_waste_water_tank_full: "Base: vacía el agua sucia",
+      err_cleaning_tank_full_or_blocked: "Base: bandeja de lavado llena o atascada",
+      err_water_empty: "Base: falta agua limpia",
+      err_duct_blockage: "Base: conducto atascado",
+      err_no_dustbin: "Falta el depósito de polvo",
+      err_dirty_tank_latch_open: "Base: depósito de agua sucia abierto",
+      err_robot_trapped: "El robot está atrapado",
+      err_main_brush_jammed: "Cepillo principal atascado",
+      err_side_brush_jammed: "Cepillo lateral atascado",
+      err_wheels_jammed: "Ruedas atascadas",
+      err_wheels_suspended: "Las ruedas no tocan el suelo",
+      err_bumper_stuck: "Parachoques atascado",
+      err_lidar_blocked: "Láser tapado",
+      err_low_battery: "Batería baja"
     }
   };
   var localeKey = (config, hass) => `${config.language || hass.locale?.language || hass.language || "en"}|${hass.locale?.time_format || "language"}`;
@@ -327,7 +527,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     };
     const date = (ts) => new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" });
     const money = (n, code) => n.toLocaleString(locale, { style: "currency", currency: code || currency });
-    const strip = (cycles, now, verb) => {
+    const strip = (cycles, now, verb, none = t("unused")) => {
       const start = now - DAY, pct = (x) => (Math.max(x, start) - start) / DAY * 100;
       const recent = cycles.filter((x) => x.b > start), ms = recent.reduce((n, x) => n + x.b - Math.max(x.a, start), 0);
       const bars = recent.map((x) => `<i style="left:${pct(x.a)}%;width:${pct(x.b) - pct(x.a)}%"></i>`).join("");
@@ -339,7 +539,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         if (d.getHours() % 3 === 0 && x > 2 && x < 98)
           ticks += `<span style="left:${x}%">${String(d.getHours()).padStart(2, "0")}h</span>`;
       }
-      return `<div class="top"><span>${t("last_24h")}</span><span>${verb === null ? "" : ms ? `${verb} ${dur(ms)}` : t("unused")}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
+      return `<div class="top"><span>${t("last_24h")}</span><span>${verb === null ? "" : ms ? `${verb} ${dur(ms)}` : none}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
     };
     return { key, t, nf, hm, dur, when, day, date, money, strip };
   }
@@ -420,7 +620,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       return { columns: 12, rows: "auto" };
     }
     call(domain, service, data = {}) {
-      this._hass.callService(domain, service, data, { entity_id: this._config.entity });
+      return this._hass.callService(domain, service, data, { entity_id: this._config.entity });
     }
     more(entityId) {
       this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
@@ -462,7 +662,9 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   @keyframes breathe{50%{opacity:.55}}
   @keyframes blink{50%{opacity:.35}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
+  var ICON_STYLE = "ha-icon{display:flex;align-items:center;justify-content:center}";
   var STYLE = `
+  ${ICON_STYLE}
   ha-card{position:relative;padding:16px 20px;cursor:pointer;overflow:hidden;color:var(--primary-text-color);--c:158,158,158;--level:0%}
   ha-card>*{position:relative}
   .glow{position:absolute!important;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;background:radial-gradient(circle at calc(100% - 58px) 82px,rgba(var(--c),.28),transparent 62%)}
@@ -481,6 +683,9 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   input{-webkit-appearance:none;appearance:none;width:100%;margin:0;height:28px;background:none;cursor:pointer;touch-action:pan-y;outline-offset:2px}
   input::-webkit-slider-runnable-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))} input::-moz-range-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))}
   input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)} input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)}`;
+  var BUTTON_STYLE = `
+  button,select{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:14px;font-size:13px;font-weight:600;background:rgba(127,127,127,.12);-webkit-tap-highlight-color:transparent;--mdc-icon-size:21px}
+  button:focus-visible,select:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(var(--c),.35)} button.sel{background:rgba(var(--c),.85);color:#fff} button[disabled],select[disabled]{opacity:.35;cursor:default;pointer-events:none}`;
 
   // src/cards/appliance.js
   var UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1e6, Wh: 0.001, kWh: 1, MWh: 1000, MJ: 1 / 3.6, GJ: 1000 / 3.6 };
@@ -920,6 +1125,71 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
+  // src/cards/door.js
+  var DOOR_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px} .state{font-size:1.7em;font-weight:700;line-height:1.3} .bar i{background:rgb(230,140,0)!important}
+  .frame{position:relative;flex:none;width:58px;height:84px;margin-right:12px;border:5px solid rgba(140,150,165,.6);border-bottom-width:0;border-radius:6px 6px 0 0;box-sizing:border-box;perspective:260px;background:linear-gradient(#ffe9b0,#ffd36b)} .frame::after{content:'';position:absolute;left:-14px;right:-14px;bottom:-3px;height:3px;border-radius:2px;background:rgba(140,150,165,.6)}
+  .leaf{position:absolute;inset:0;transform-origin:0 50%;transition:transform 1.2s cubic-bezier(.3,.8,.4,1);background:linear-gradient(90deg,#8d6e63,#a1887f)} .leaf::before{content:'';position:absolute;inset:8px 9px 44px;border-radius:3px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.16),0 38px 0 -0px rgba(0,0,0,.08)} .leaf::after{content:'';position:absolute;right:5px;top:50%;width:6px;height:6px;border-radius:50%;background:#ffd54f}
+  .open .leaf{transform:rotateY(-62deg)} .lost .frame{filter:grayscale(1);opacity:.5}
+  .window .frame{width:76px;height:72px;margin-right:4px;border-bottom-width:5px;background:linear-gradient(#4fb3f0,#bfe6fb)} .window .frame::after{display:none} .window .leaf{background:rgba(210,235,250,.55);box-shadow:inset 0 0 0 5px #eceff1} .window .leaf::before{display:none} .window .leaf::after{background:#90a4ae;height:14px;border-radius:3px;margin-top:-7px;right:0}
+  @media (prefers-reduced-motion:reduce){.leaf{transition:none}}`;
+
+  class DoorCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.values(hass.states).find((s) => ["door", "opening", "window", "garage_door"].includes(s.attributes.device_class))?.entity_id || "" };
+    }
+    parse(config) {
+      if (config.kind !== undefined && !["door", "window"].includes(config.kind))
+        throw new Error("kind must be door or window");
+      return super.parse(config);
+    }
+    reload(old) {
+      const e = this._config.entity;
+      return old && old[e]?.state !== this._hass.states[e]?.state;
+    }
+    getCardSize() {
+      return 3;
+    }
+    forget() {
+      this._periods = undefined;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot;
+      this._window = (c.kind ?? this._hass.states[c.entity]?.attributes.device_class) === "window";
+      root.innerHTML = `<style>${STYLE}${DOOR_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? this.i.t(this._window ? "window" : "door"))}</div><div class="state"></div><div class="hum"></div></div><div class="frame"><div class="leaf"></div></div></div><div class="strip"></div></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.entity);
+    }
+    async load() {
+      return periodsOf(knownStates(await dayHistory(this._hass, this._config.entity)), "on", Infinity);
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const { t, when, dur, strip } = this.i, st = this._hass.states[this._config.entity], now = Date.now(), lost = !st || !["on", "off"].includes(st.state), open = st?.state === "on", $ = (q) => this.shadowRoot.querySelector(q);
+      const changed = Date.parse(st?.last_changed), periods = livePeriods(this._periods, open, changed, now), last = periods[periods.length - 1], since = (open ? last?.a : last?.b) ?? changed;
+      const midnight = new Date(now).setHours(0, 0, 0, 0), today = periods.filter((x) => x.a >= midnight).length;
+      const v = {
+        cls: `${lost ? "lost" : open ? "on open" : "off"}${this._window ? " window" : ""}`,
+        pill: lost ? t("offline") : open ? `${t("since_when", { time: when(since, now, true) })} (${dur(now - since)})` : last || !this._periods ? t("since_when", { time: when(since, now, true) }) : t("closed_all_day"),
+        state: lost ? "–" : t(open ? "is_open" : "is_closed"),
+        hum: lost || !this._periods || open && !today ? "" : t(["opened_never", "opened_once"][today] ?? "opened_times", { n: today }),
+        strip: strip(periods, now, this._periods ? t("open_for") : null, t("not_opened"))
+      };
+      const old = this._shown;
+      if (old.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", lost ? "219,68,55" : open ? "230,140,0" : "67,160,71");
+      }
+      for (const [k, q] of [["pill", ".pill"], ["state", ".state"], ["hum", ".hum"]])
+        if (old[k] !== v[k])
+          $(q).textContent = v[k];
+      if (old.strip !== v.strip)
+        $(".strip").innerHTML = v.strip;
+      this._shown = v;
+    }
+  }
+
   // src/cards/forecast.js
   var SKY = {
     sunny: ["mdi:weather-sunny", "#ffb300", "spin"],
@@ -950,6 +1220,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     return m(t) < m(sun.next_rising) || m(t) >= m(sun.next_setting);
   }
   var STYLE4 = `
+  ${ICON_STYLE}
   ha-card{padding:14px 12px;cursor:pointer;color:var(--primary-text-color)} .row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px} .row+.row{margin-top:10px;padding-top:12px;border-top:1px solid rgba(127,127,127,.2)}
   .c{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:6px 0;border-radius:12px;font-size:12px} .days .c:first-child{background:rgba(127,127,127,.1)} .c span{opacity:.75;white-space:nowrap} .c b{font-size:14px} .c small{opacity:.6;font-size:12px} .c em{font-style:normal;font-size:10.5px;color:#1e88e5;min-height:13px;white-space:nowrap}
   .c ha-icon{--mdc-icon-size:28px} .hours ha-icon{--mdc-icon-size:22px} .wait{font-size:12px;opacity:.7;text-align:center;padding:10px}
@@ -1143,6 +1414,149 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
+  // src/cards/media.js
+  var CAN = { pause: 1, volume: 4, previous: 16, next: 32, on: 128, off: 256, play: 16384 };
+  var COLOR = { music: "30,185,84", projector: "92,107,220", tv: "0,150,190" };
+  var AWAKE = ["on", "idle", "playing", "paused", "buffering"];
+  function mediaPhase(state, kind) {
+    if (state === "playing" || state === "buffering")
+      return "playing";
+    if (state === "paused")
+      return "paused";
+    if (state === "on" || state === "idle")
+      return "idle";
+    return kind === "music" && (state === undefined || state === "unavailable") ? "lost" : "off";
+  }
+  var ART = {
+    projector: '<svg viewBox="0 0 96 76"><path class="beam" d="M40 40L0 8V72Z"/><rect class="case" x="38" y="28" width="50" height="26" rx="7"/><circle class="lens" cx="45" cy="41" r="8"/><circle class="glass" cx="45" cy="41" r="4.5"/><path class="vent" d="M62 36h18M62 41h18M62 46h18"/><path class="feet" d="M48 54v4M78 54v4"/></svg>',
+    tv: '<svg viewBox="0 0 96 76"><rect class="case" x="6" y="8" width="84" height="52" rx="5"/><rect class="screen" x="10" y="12" width="76" height="44" rx="2"/><path class="feet" d="M34 66h28M48 60v6"/></svg>',
+    music: '<div class="disc"><img alt=""><i></i></div><div class="eq"><i></i><i></i><i></i><i></i></div>'
+  };
+  var MEDIA_STYLE = `
+  .main>div:first-child{min-width:0} .hum{font-size:12px;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hum:empty{display:none} .state{font-size:1.5em;font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical} .off .state{opacity:.45} .bar i{background:rgb(var(--k))!important}
+  .art{position:relative;flex:none;width:96px;height:76px} .kind-music .art{width:76px} .art svg{width:100%;height:100%;overflow:visible}
+  .case{fill:#78808f} .off .case{fill:#a3a8b2} .lens{fill:#3a4150} .glass{fill:#6b7385;transition:fill .8s} .on .glass{fill:#fff7d1} .vent{fill:none;stroke:rgba(255,255,255,.35);stroke-width:2;stroke-linecap:round} .feet{fill:none;stroke:#5d6472;stroke-width:4;stroke-linecap:round}
+  .beam{fill:rgba(255,226,120,.75);opacity:0;transition:opacity 1s} .on .beam{opacity:.4} .playing .beam{animation:film 2.6s ease-in-out infinite} @keyframes film{0%,100%{opacity:.55;fill:rgba(255,226,120,.8)}25%{opacity:.8;fill:rgba(140,190,255,.8)}50%{opacity:.5;fill:rgba(255,170,150,.8)}75%{opacity:.75;fill:rgba(170,240,190,.8)}}
+  .screen{fill:#20242e} .on .screen{fill:#3f6fb5} .playing .screen{animation:screen 5s ease-in-out infinite} @keyframes screen{0%,100%{fill:#3f6fb5}33%{fill:#a85b8f}66%{fill:#4a9a78}}
+  .disc{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:repeating-radial-gradient(circle,#23262d 0 3px,#30343d 3px 4px)} .disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .disc img:not([src]){display:none} .disc i{position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;background:var(--ha-card-background,var(--card-background-color,#fff));box-shadow:0 0 0 5px rgba(var(--k),.8)} .playing .disc{animation:turn 8s linear infinite} .off .disc,.lost .disc{opacity:.45} @keyframes turn{to{transform:rotate(360deg)}}
+  .eq{position:absolute;right:-4px;bottom:0;display:none;align-items:flex-end;gap:2px;height:20px;padding:3px 4px;border-radius:7px;background:rgb(var(--k))} .playing .eq{display:flex} .eq i{width:3px;height:100%;border-radius:2px;background:#fff;transform-origin:50% 100%;animation:eq .9s ease-in-out infinite alternate} .eq i:nth-child(2){animation-delay:-.5s} .eq i:nth-child(3){animation-delay:-.2s} .eq i:nth-child(4){animation-delay:-.7s} @keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+  .volume{display:flex;align-items:center;gap:12px;margin-bottom:10px;--mdc-icon-size:20px} .volume b{font-size:13px;width:44px;text-align:right;white-space:nowrap} .volume input{flex:1;min-width:0}
+  .btns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px} [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){.disc,.eq i,.beam,.screen{animation:none!important}}`;
+
+  class MediaCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("media_player.")) || "" };
+    }
+    parse(config) {
+      if (config.kind !== undefined && !COLOR[config.kind])
+        throw new Error(`kind must be one of ${Object.keys(COLOR).join(", ")}`);
+      return super.parse(config);
+    }
+    reload(old) {
+      const e = this._config.entity;
+      return old && old[e]?.state !== this._hass.states[e]?.state;
+    }
+    getCardSize() {
+      return 4;
+    }
+    forget() {
+      this._periods = undefined;
+      this._drag = false;
+    }
+    build() {
+      const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      this._kind = c.kind ?? (this._hass.states[c.entity]?.attributes.device_class === "tv" ? "tv" : "music");
+      const button = (k, icon, label) => `<button data-k="${k}" aria-label="${label}" title="${label}"><ha-icon icon="${icon}"></ha-icon></button>`;
+      root.innerHTML = `<style>${STYLE}${RANGE_STYLE}${BUTTON_STYLE}${MEDIA_STYLE}</style><ha-card style="--k:${COLOR[this._kind]}"><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? this._hass.states[c.entity]?.attributes.friendly_name ?? t(this._kind))}</div><div class="state"></div><div class="hum"></div></div><div class="art">${ART[this._kind]}</div></div>
+      <div class="volume"><ha-icon icon="mdi:volume-high"></ha-icon><input type="range" min="0" max="100" step="1" aria-label="${t("volume")}"><b></b></div><div class="strip"></div>
+      <div class="btns">${button("power", "mdi:power", t("toggle"))}${button("previous", "mdi:skip-previous", t("previous"))}${button("play", "mdi:play", t("play_pause"))}${button("next", "mdi:skip-next", t("next"))}</div></ha-card>`;
+      $("ha-card").onclick = () => this.more(c.entity);
+      const img = $("img");
+      if (img)
+        img.onerror = () => img.removeAttribute("src");
+      $(".btns").onclick = (e) => {
+        e.stopPropagation();
+        const k = e.target.closest("button")?.dataset.k;
+        if (k)
+          this.call("media_player", { power: AWAKE.includes(this._hass.states[c.entity]?.state) ? "turn_off" : "turn_on", previous: "media_previous_track", next: "media_next_track", play: mediaPhase(this._hass.states[c.entity]?.state, this._kind) === "playing" ? "media_pause" : "media_play" }[k]);
+      };
+      bindRange($("input"), {
+        preview: (v) => {
+          this._drag = true;
+          this._volume(v);
+        },
+        commit: (v) => {
+          this._drag = false;
+          this.call("media_player", "volume_set", { volume_level: v / 100 });
+        },
+        reset: () => {
+          this._drag = false;
+          this.render();
+        }
+      });
+    }
+    _inUse(state) {
+      return this._kind === "music" ? state === "playing" : AWAKE.includes(state);
+    }
+    load() {
+      return dayPeriods(this._hass, this._config.entity, (s) => this._inUse(s));
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    _volume(v) {
+      const root = this.shadowRoot;
+      root.querySelector("input").value = v;
+      root.querySelector("input").style.setProperty("--v", `${v}%`);
+      root.querySelector(".volume b").textContent = `${v} %`;
+    }
+    render() {
+      const { t, when, hm, dur, strip } = this.i, st = this._hass.states[this._config.entity], a = st?.attributes || {}, now = Date.now(), music = this._kind === "music", phase = mediaPhase(st?.state, this._kind);
+      const awake = !["off", "lost"].includes(phase), active = phase === "playing" || phase === "paused", on = music ? active : awake, can = (x) => awake && !!(a.supported_features & CAN[x]);
+      const changed = Date.parse(st?.last_changed), used = this._inUse(st?.state), periods = livePeriods(this._periods, used, changed, now), last = periods[periods.length - 1], start = used ? last.a : changed;
+      const title = a.media_title || (music ? "" : a.app_name) || "";
+      const text = phase === "lost" ? t("offline") : !on ? last ? `${t("last_used")} ${when(last.b, now)}` : t(music ? "idle" : "off") : `${t(phase === "idle" ? "on" : phase)}${phase === "paused" ? "" : ` · ${t("since", { time: hm(start) })} (${dur(now - start)})`}`;
+      const v = {
+        cls: `kind-${this._kind} ${phase === "lost" ? "lost" : on ? "on" : "off"}${phase === "playing" ? " playing" : ""}`,
+        text,
+        state: phase === "lost" ? "–" : on ? title || t("on") : t(music ? "nothing_playing" : "off"),
+        hum: on ? [a.media_artist || a.media_series_title, a.media_title && !music ? a.app_name : music ? a.source : ""].filter(Boolean).join(" · ") : "",
+        picture: music && active ? a.entity_picture || "" : "",
+        strip: strip(periods, now, this._periods ? t(music ? "playing_for" : "on_for") : null),
+        icon: phase === "playing" ? "mdi:pause" : "mdi:play",
+        buttons: { power: awake ? can("off") : phase === "off" && !!st && st.state !== "unavailable" && !!(a.supported_features & CAN.on), previous: on && can("previous"), play: on && can(phase === "playing" ? "pause" : "play"), next: on && can("next") },
+        volume: on && can("volume") && typeof a.volume_level === "number"
+      };
+      const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
+      if (old.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", phase === "lost" ? "219,68,55" : on ? COLOR[this._kind] : "158,158,158");
+      }
+      for (const [k, q] of [["text", ".pill"], ["state", ".state"], ["hum", ".hum"]])
+        if (old[k] !== v[k])
+          $(q).textContent = v[k];
+      if (old.strip !== v.strip)
+        $(".strip").innerHTML = v.strip;
+      if (music && old.picture !== v.picture) {
+        if (v.picture)
+          $("img").src = v.picture;
+        else
+          $("img").removeAttribute("src");
+      }
+      if (old.icon !== v.icon)
+        $("[data-k=play] ha-icon").setAttribute("icon", v.icon);
+      for (const [k, show] of Object.entries(v.buttons))
+        $(`[data-k=${k}]`).hidden = !show;
+      $(".btns").hidden = !Object.values(v.buttons).some(Boolean);
+      $(".volume").hidden = !v.volume;
+      if (v.volume && !this._drag)
+        this._volume(Math.round(a.volume_level * 100));
+      this._shown = v;
+    }
+  }
+
   // src/air.js
   function airQuality(pm) {
     if (typeof pm !== "number" || Number.isNaN(pm))
@@ -1168,6 +1582,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     temperature: { icon: "mdi:thermometer", digits: 1, unit: "°C", level: (v, unit) => pick(unit === "°F" ? (v - 32) * 5 / 9 : v, [[18, "m_cold", BLUE], [20, "m_cool", "0,172,193"], [25, "m_comfortable", GREEN], [27, "m_warm", AMBER], [Infinity, "m_hot", RED]]) },
     humidity: { icon: "mdi:water-percent", digits: 0, unit: "%", level: (v) => pick(v, [[30, "m_dry", AMBER], [60.5, "m_fine", "0,150,190"], [70, "m_humid", AMBER], [Infinity, "m_very_humid", RED]]) },
     co2: { icon: "mdi:molecule-co2", digits: 0, unit: "ppm", level: (v) => pick(v, [[800, "m_fresh_air", GREEN], [1200, "m_stuffy", AMBER], [Infinity, "m_ventilate", RED]]) },
+    viewers: { icon: "mdi:play-network", digits: 0, unit: "", level: (v) => v === 0 ? ["m_nobody", "158,158,158"] : pick(v, [[Infinity, "m_watching", "0,150,190"]]) },
     pm25: { icon: "mdi:blur", digits: 0, unit: "µg/m³", level: airQuality }
   };
   function sparkline(values, w, h, pad = 3) {
@@ -1211,6 +1626,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
     async load() {
       const id = this._config.entity;
+      if (this._config.kind === "viewers") {
+        const now = Date.now();
+        return hourlyMax(await dayHistory(this._hass, id, now), now).map((mean) => ({ mean }));
+      }
       return (await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(Date.now() - DAY).toISOString(), statistic_ids: [id], period: "hour", types: ["mean"] }))[id] || [];
     }
     loaded(hours) {
@@ -1651,6 +2070,119 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
+  // src/cards/printer.js
+  var COLOR2 = { printing: "126,87,194", preparing: "255,152,0", paused: "214,140,0", done: "67,160,71", failed: "229,57,53", idle: "158,158,158", lost: "219,68,55" };
+  function printerPhase(status) {
+    const s = String(status ?? "").toLowerCase();
+    if (!s || /^(unavailable|offline|disconnected)$/.test(s))
+      return "lost";
+    if (/pause|pausing/.test(s))
+      return "paused";
+    if (/error|fail|stopp|cancel/.test(s))
+      return "failed";
+    if (/^(print_)?completed?$|finish|success|^done/.test(s))
+      return "done";
+    if (/^(printing|running|exposing|print_started|printing_recovery|resuming|lifting|dropping)$/.test(s))
+      return "printing";
+    if (/heat|level|homing|prepar|slicing|load|feeding|check|init|completed|testing|transfer/.test(s))
+      return "preparing";
+    return "idle";
+  }
+  var BOAT = '<path d="M11 47c2 9 5 16 9 20h34c5-4 9-12 11-22l-13 3H13Z"/><path d="M27 31h20v18H27Zm5 5v7h10v-7Z" fill-rule="evenodd"/><path d="M24 26h26v5H24Z"/><path d="M38 17h7v9h-7Z"/>';
+  var PRINTER_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hum:empty{display:none} .main>div:first-child{min-width:0} .state{font-size:1.7em;font-weight:700;line-height:1.3} .idle .state{opacity:.45} .bar i{background:rgb(${COLOR2.printing})!important}
+  .orb svg{position:absolute;inset:0;width:100%;height:100%} .ghost{fill:rgba(127,127,127,.18)} .solid{fill:rgb(var(--c));clip-path:inset(var(--cut) 0 0 0);transition:clip-path 1.5s} .bed{stroke:rgba(127,127,127,.7);stroke-width:2.5;stroke-linecap:round}
+  .head{transform:translateY(var(--at));transition:transform 1.5s} .nozzle{fill:#78808f} .tip{fill:#ffb74d;opacity:0} .printing .tip{opacity:1} .printing .nozzle-x{animation:pass 2.2s ease-in-out infinite} .preparing .nozzle-x{animation:pass 6s ease-in-out infinite} @keyframes pass{0%,100%{transform:translateX(-17px)}50%{transform:translateX(17px)}}
+  .orb.empty .solid,.orb.empty .ghost{opacity:.6}
+  .cam{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;margin-bottom:12px;background:rgba(127,127,127,.12)} .cam:not([src]){display:none}
+  @media (prefers-reduced-motion:reduce){.nozzle-x{animation:none!important}}`;
+
+  class PrinterCard extends LivingCard {
+    static getStubConfig(hass) {
+      const id = Object.keys(hass.states).find((e) => /^sensor\..*(print_status|print_stage|current_stage)$/.test(e)) || "";
+      return { status_entity: id };
+    }
+    parse(config) {
+      if (config.status_entity === undefined)
+        throw new Error("status_entity is required");
+      return { ...config };
+    }
+    watched() {
+      const c = this._config;
+      return [c.status_entity, c.progress_entity, c.remaining_entity, c.nozzle_entity, c.bed_entity, c.layer_entity, c.layers_entity, c.file_entity, c.camera_entity].filter(Boolean);
+    }
+    reload(old) {
+      const e = this._config.status_entity;
+      return old && old[e]?.state !== this._hass.states[e]?.state;
+    }
+    getCardSize() {
+      return 4;
+    }
+    forget() {
+      this._periods = undefined;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${PRINTER_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? this.i.t("printer"))}</div><div class="state"></div><div class="hum"></div></div>
+      <div class="orb"><svg class="ghost" viewBox="0 0 76 76">${BOAT}</svg><svg class="solid" viewBox="0 0 76 76">${BOAT}</svg><svg viewBox="0 0 76 76"><path class="bed" d="M14 69h48"/><g class="head"><g class="nozzle-x"><path class="nozzle" d="M33-12h10v6l-3 4h-4l-3-4Z"/><circle class="tip" cx="38" cy="-1" r="1.8"/></g></g></svg></div></div>
+      <img class="cam" alt=""><div class="strip"></div><div class="cells"></div></ha-card>`;
+      root.querySelector("ha-card").onclick = (e) => this.more(e.target.closest("[data-e]")?.dataset.e || (e.target.closest(".cam") ? c.camera_entity : c.status_entity));
+      root.querySelector(".cam").onerror = (e) => e.target.removeAttribute("src");
+    }
+    load() {
+      return dayPeriods(this._hass, this._config.status_entity, (s) => ["printing", "preparing", "paused"].includes(printerPhase(s)));
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const { t, nf, dur, when, strip } = this.i, c = this._config, S = this._hass.states, now = Date.now(), num = (id) => parseFloat(S[id]?.state), known = (id) => {
+        const s = S[id]?.state;
+        return s && !["unknown", "unavailable", "none", ""].includes(s) ? s : "";
+      };
+      const phase = printerPhase(S[c.status_entity]?.state), busy = ["printing", "preparing", "paused"].includes(phase), progress = num(c.progress_entity), p = phase === "done" ? 100 : busy && !Number.isNaN(progress) ? Math.min(100, Math.max(0, progress)) : 0;
+      const left = num(c.remaining_entity) * ({ s: 1 / 60, h: 60, d: 1440 }[S[c.remaining_entity]?.attributes.unit_of_measurement] ?? 1), periods = livePeriods(this._periods, busy, Date.parse(S[c.status_entity]?.last_changed), now), last = periods[periods.length - 1];
+      const temp = (key, id) => {
+        const v = num(id);
+        return id && S[id] ? `<div data-e="${esc(id)}"><span>${t(key)}</span><b>${Number.isNaN(v) ? "–" : `${nf(v, 0)} ${esc(S[id].attributes.unit_of_measurement ?? "°C")}`}</b></div>` : "";
+      };
+      const layer = num(c.layer_entity), layers = num(c.layers_entity);
+      const v = {
+        phase,
+        text: phase === "idle" && last ? `${t("last_used")} ${when(last.b, now)}` : `${t(phase === "lost" ? "offline" : `printer_${phase}`)}${phase === "printing" && left > 0 ? ` · ${t("time_left", { time: dur(left * 60000) })}` : ""}`,
+        state: phase === "lost" ? "–" : busy && !Number.isNaN(progress) ? `${nf(p, 0)} %` : t(phase === "idle" ? "printer_ready" : `printer_${phase}`),
+        hum: busy || phase === "done" ? known(c.file_entity) : "",
+        cut: `${(67 - 50 * (p / 100)) / 76 * 100}%`,
+        at: `${phase === "printing" || phase === "paused" ? 67 - 50 * (p / 100) : phase === "preparing" ? 60 : 14}px`,
+        cam: busy && S[c.camera_entity]?.attributes.entity_picture ? `${S[c.camera_entity].attributes.entity_picture}&t=${Math.floor(now / 1e4)}` : "",
+        strip: strip(periods, now, this._periods ? t("printing_for") : null),
+        cells: phase === "lost" ? "" : temp("nozzle", c.nozzle_entity) + temp("bed", c.bed_entity) + (busy && layers > 0 ? `<div data-e="${esc(c.layer_entity)}"><span>${t("layer")}</span><b>${nf(layer || 0, 0)}/${nf(layers, 0)}</b></div>` : "")
+      };
+      const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
+      if (old.phase !== phase) {
+        card.className = `${phase} ${phase === "lost" ? "lost" : phase === "idle" ? "off" : "on"}`;
+        card.style.setProperty("--c", COLOR2[phase]);
+      }
+      if (old.cut !== v.cut)
+        card.style.setProperty("--cut", v.cut);
+      if (old.at !== v.at)
+        card.style.setProperty("--at", v.at);
+      for (const [k, q] of [["text", ".pill"], ["state", ".state"], ["hum", ".hum"]])
+        if (old[k] !== v[k])
+          $(q).textContent = v[k];
+      if (old.cam !== v.cam) {
+        if (v.cam)
+          $(".cam").src = v.cam;
+        else
+          $(".cam").removeAttribute("src");
+      }
+      for (const k of ["strip", "cells"])
+        if (old[k] !== v[k])
+          $(`.${k}`).innerHTML = v[k];
+      this._shown = v;
+    }
+  }
+
   // src/cards/purifier.js
   var spinOf = (rpm) => Math.round(Math.min(4, Math.max(0.5, 1200 / Math.max(rpm, 1))) * 100) / 100;
   function activeChip(on, preset, percentage, speeds) {
@@ -1873,6 +2405,167 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
+  // src/cards/vacuum.js
+  var COLOR3 = { cleaning: "33,150,243", returning: "0,172,193", paused: "214,140,0", error: "229,57,53", docked: "67,160,71", idle: "158,158,158", lost: "219,68,55" };
+  var FINE = new Set(["none", "ok", "off", "unknown", "unavailable", "", "no_error"]);
+  var cleanOrder = (segments) => segments.length ? ["send_command", { command: "app_segment_clean", params: [{ segments, repeat: 1 }] }] : ["start", {}];
+  var pretty = (s) => {
+    const x = String(s).replaceAll("_", " ");
+    return x[0].toUpperCase() + x.slice(1);
+  };
+  var lifeOf = (hours, max) => Math.round(Math.min(100, Math.max(0, hours / max * 100)));
+  var ROBOT = '<svg viewBox="0 0 76 76"><g class="robot"><circle class="shell" cx="38" cy="38" r="26"/><path class="bumper" d="M14.5 28A25.5 25.5 0 0 1 61.5 28"/><circle class="turret" cx="38" cy="34" r="8.5"/><circle class="eye" cx="38" cy="34" r="3.5"/><rect class="led" x="35" y="50" width="6" height="3" rx="1.5"/><g class="brush"><path d="M58 20l7-6M58 20l8 3M58 20l1-9"/></g></g></svg>';
+  var VACUUM_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px} .w small{font-weight:600}
+  .bot{position:relative;flex:none;width:92px;height:84px} .bot svg{position:absolute;right:0;top:4px;width:80px;height:80px;overflow:visible} .bot::before{content:'';position:absolute;right:20px;top:-2px;width:40px;height:9px;border-radius:4px;background:#78808f;opacity:0;transition:opacity .6s} .docked .bot::before,.returning .bot::before{opacity:1}
+  .shell{fill:#f4f5f7;stroke:#aeb4bf;stroke-width:2} .bumper{fill:none;stroke:#8d95a3;stroke-width:3;stroke-linecap:round} .turret{fill:#dfe2e8;stroke:#aeb4bf;stroke-width:1.5} .eye{fill:#59606e} .led{fill:rgb(var(--c))} .brush{stroke:#59606e;stroke-width:1.6;stroke-linecap:round;transform-origin:58px 20px} .robot{transform-origin:38px 38px}
+  .cleaning .robot{animation:roam 7s ease-in-out infinite} .cleaning .eye,.cleaning .turret{animation:scan 1.4s ease-in-out infinite alternate} .cleaning .brush{animation:turn .5s linear infinite} .returning .robot{animation:home 2.4s ease-in-out infinite} .error .robot{animation:stuck .5s ease-in-out infinite} .error .led,.charging .led{animation:blink 1.4s ease-in-out infinite} .lost .bot{filter:grayscale(1);opacity:.5}
+  @keyframes roam{0%,100%{transform:translate(0,0) rotate(0)}20%{transform:translate(-14px,3px) rotate(-80deg)}45%{transform:translate(-10px,-5px) rotate(-190deg)}70%{transform:translate(4px,-3px) rotate(-300deg)}90%{transform:translate(3px,2px) rotate(-360deg)}100%{transform:translate(0,0) rotate(-360deg)}} @keyframes turn{to{transform:rotate(360deg)}} @keyframes scan{to{opacity:.55}} @keyframes home{0%{transform:translateY(9px)}70%,100%{transform:translateY(0)}} @keyframes stuck{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}} @keyframes blink{50%{opacity:.3}}
+  .warn{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:9px 12px;border-radius:14px;font-size:12.5px;font-weight:600;background:rgba(230,140,0,.16);--mdc-icon-size:19px} .warn ha-icon{color:rgb(230,140,0);flex:none} .warn:empty,.map:not([src]),.rooms:empty,.sets:empty,.parts:empty{display:none}
+  .map{display:block;width:100%;max-height:300px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(127,127,127,.09)}
+  .rooms{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px} .rooms button{flex:1 1 auto;min-width:88px;padding:0 8px;height:40px;font-size:12px;gap:5px;--mdc-icon-size:18px} .rooms span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .btns{display:grid;grid-template-columns:1fr 52px 52px;gap:8px} .go{background:rgba(var(--c),.85)!important;color:#fff} .idle .go,.docked .go{background:rgb(33,150,243)!important}
+  .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-top:8px} .sets label{position:relative;display:block;padding:7px 9px;border-radius:12px;background:rgba(127,127,127,.09);cursor:pointer;min-width:0} .sets span{display:block;font-size:11px;opacity:.7} .sets select{display:block;width:100%;height:19px;line-height:19px;border-radius:4px;background:none;font-size:12.5px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden} .sets option{color:#111;background:#fff}
+  .parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-top:12px} .parts div{min-width:0} .parts p{display:flex;justify-content:space-between;gap:6px;margin:0;font-size:12px;white-space:nowrap} .parts p span{overflow:hidden;text-overflow:ellipsis;opacity:.85} .parts .late b{color:rgb(225,110,0)} .life{height:6px;border-radius:4px;background:rgba(127,127,127,.18);margin-top:4px;overflow:hidden} .life i{display:block;height:100%;border-radius:4px}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
+
+  class VacuumCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("vacuum.")) || "" };
+    }
+    parse(config) {
+      for (const key of ["rooms", "parts", "settings", "problems"])
+        if (config[key] !== undefined && !Array.isArray(config[key]))
+          throw new Error(`${key} must be a list`);
+      if ((config.rooms || []).some((r) => !Number.isInteger(r.segment)))
+        throw new Error("every room needs a segment number");
+      return super.parse({ rooms: [], parts: [], settings: [], problems: [], ...config });
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.battery_entity, c.map_entity, c.room_entity, c.area_entity, c.time_entity, c.finished_entity, ...c.problems, ...c.settings.map((x) => x.entity), ...c.parts.map((x) => x.entity)].filter(Boolean);
+    }
+    getCardSize() {
+      return 8;
+    }
+    forget() {
+      this._picked = new Set;
+    }
+    build() {
+      const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      root.innerHTML = `<style>${STYLE}${BUTTON_STYLE}${VACUUM_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t("vacuum"))}</div><div class="w"><span class="num"></span><small>% ${t("battery")}</small></div><div class="hum"></div></div><div class="bot">${ROBOT}</div></div>
+      <div class="warn"></div><img class="map" alt="${t("map")}"><div class="rooms">${c.rooms.map((r) => `<button data-r="${r.segment}" aria-pressed="false">${r.icon ? `<ha-icon icon="${esc(r.icon)}"></ha-icon>` : ""}<span>${esc(r.name)}</span></button>`).join("")}</div>
+      <div class="btns"><button class="go"><ha-icon></ha-icon><span></span></button><button data-s="return_to_base" aria-label="${t("go_home")}" title="${t("go_home")}"><ha-icon icon="mdi:home-import-outline"></ha-icon></button><button data-s="locate" aria-label="${t("locate")}" title="${t("locate")}"><ha-icon icon="mdi:map-marker-radius"></ha-icon></button></div>
+      <div class="sets"></div><div class="parts"></div></ha-card>`;
+      $("ha-card").onclick = (e) => this.more(e.target.closest("[data-e]")?.dataset.e || (e.target.closest(".map") ? c.map_entity : c.entity));
+      $(".map").onerror = (e) => e.target.removeAttribute("src");
+      $(".rooms").onclick = (e) => {
+        e.stopPropagation();
+        const r = Number(e.target.closest("button")?.dataset.r);
+        if (Number.isNaN(r))
+          return;
+        if (!this._picked.delete(r))
+          this._picked.add(r);
+        this.render();
+      };
+      $(".btns").onclick = (e) => {
+        e.stopPropagation();
+        const b = e.target.closest("button"), state = this._hass.states[c.entity]?.state;
+        if (!b)
+          return;
+        if (b.dataset.s)
+          this.call("vacuum", b.dataset.s);
+        else if (["cleaning", "returning"].includes(state))
+          this.call("vacuum", "pause");
+        else {
+          this.call("vacuum", ...cleanOrder(["paused", "error"].includes(state) ? [] : [...this._picked]));
+          this._picked.clear();
+          this.render();
+        }
+      };
+      $(".sets").onclick = (e) => e.stopPropagation();
+      $(".sets").onchange = (e) => {
+        const id = e.target.dataset.id, value = e.target.value;
+        const sent = id ? this._hass.callService("select", "select_option", { option: value }, { entity_id: id }) : this.call("vacuum", "set_fan_speed", { fan_speed: value });
+        sent?.catch?.(() => {
+          this._shown.sets = null;
+          this.render();
+        });
+      };
+    }
+    _option(x) {
+      const id = `opt_${x}`, s = this.i.t(id);
+      return s === id ? pretty(x) : s;
+    }
+    _problem(id) {
+      const st = this._hass.states[id];
+      if (!st || FINE.has(st.state))
+        return "";
+      if (id.startsWith("binary_sensor."))
+        return st.attributes.friendly_name || id;
+      const key = `err_${st.state}`, s = this.i.t(key);
+      return s === key ? this._hass.formatEntityState?.(st) ?? pretty(st.state) : s;
+    }
+    render() {
+      const { t, nf, when } = this.i, c = this._config, S = this._hass.states, st = S[c.entity], now = Date.now(), num = (id) => parseFloat(S[id]?.state);
+      const phase = !st || ["unavailable", "unknown"].includes(st.state) ? "lost" : COLOR3[st.state] ? st.state : "idle", busy = phase === "cleaning" || phase === "returning", ready = phase === "docked" || phase === "idle";
+      const battery = c.battery_entity ? num(c.battery_entity) : parseFloat(st?.attributes.battery_level), area = num(c.area_entity), time = num(c.time_entity), ended = Date.parse(S[c.finished_entity]?.state), room = S[c.room_entity]?.state;
+      const inside = c.rooms.find((r) => r.room === room)?.name ?? room, work = [area > 0 && `${nf(area, area < 10 ? 1 : 0)} m²`, time > 0 && `${nf(time, 0)} min`].filter(Boolean), charging = phase === "docked" && battery < 100;
+      const picked = ready ? c.rooms.filter((r) => this._picked.has(r.segment)) : [], life = (x) => num(x.entity);
+      const [icon, label] = busy ? ["mdi:pause", t("pause")] : phase === "paused" || phase === "error" ? ["mdi:play", t("resume")] : ["mdi:play", picked.length === 1 ? t("clean_one", { room: picked[0].name }) : picked.length ? t("clean_rooms", { n: picked.length }) : t("clean_all")];
+      const set = (id, name, list, value) => `<label><span>${esc(name)}</span><select data-id="${esc(id)}"${phase === "lost" ? " disabled" : ""}>${list.includes(value) ? "" : '<option value="" selected disabled>–</option>'}${list.map((x) => `<option value="${esc(x)}"${x === value ? " selected" : ""}>${esc(this._option(x))}</option>`).join("")}</select></label>`;
+      const speeds = st?.attributes.fan_speed_list || [];
+      const v = {
+        cls: `${phase} ${phase === "lost" ? "lost" : phase === "idle" ? "off" : "on"}${charging ? " charging" : ""}`,
+        text: phase === "cleaning" && inside && !["unknown", "unavailable"].includes(room) ? `${t("vac_cleaning")} · ${inside}` : t(phase === "lost" ? "offline" : charging ? "vac_charging" : `vac_${phase}`),
+        num: Number.isNaN(battery) || phase === "lost" ? "–" : nf(battery, 0),
+        hum: busy ? work.join(" · ") : [Number.isNaN(ended) ? "" : t("last_clean", { time: when(ended, now) }), ...work].filter(Boolean).join(" · "),
+        warn: phase === "lost" ? "" : c.problems.map((id) => [id, this._problem(id)]).filter(([, x]) => x).slice(0, 1).map(([id, x]) => `<ha-icon icon="mdi:alert"></ha-icon><span data-e="${esc(id)}">${esc(x)}</span>`).join(""),
+        map: S[c.map_entity]?.attributes.entity_picture ? `${S[c.map_entity].attributes.entity_picture}&state=${encodeURIComponent(S[c.map_entity].state)}` : "",
+        icon,
+        label,
+        picked: picked.map((r) => r.segment).join(),
+        sets: (speeds.length ? set("", t("suction"), speeds, st.attributes.fan_speed) : "") + c.settings.filter((x) => S[x.entity]?.attributes.options).map((x) => set(x.entity, x.name ?? S[x.entity].attributes.friendly_name ?? x.entity, S[x.entity].attributes.options, S[x.entity].state)).join(""),
+        parts: c.parts.filter((x) => !Number.isNaN(life(x))).map((x) => {
+          const h = life(x), p = lifeOf(h, x.max ?? 200);
+          return `<div data-e="${esc(x.entity)}"${h <= 0 ? ' class="late"' : ""}><p><span>${esc(x.name)}</span><b>${h > 0 ? `${nf(h, 0)} h` : t(x.clean ? "part_clean" : "part_replace")}</b></p><div class="life"><i style="width:${p}%;background:rgb(${p <= 10 ? "229,57,53" : p <= 25 ? "251,140,0" : "67,160,71"})"></i></div></div>`;
+        }).join("")
+      };
+      const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
+      if (old.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", COLOR3[phase]);
+        root.querySelectorAll(".btns button").forEach((b) => {
+          b.disabled = phase === "lost";
+        });
+        root.querySelectorAll(".rooms button").forEach((b) => {
+          b.disabled = !ready;
+        });
+      }
+      for (const [k, q] of [["text", ".pill"], ["num", ".num"], ["hum", ".hum"], ["label", ".go span"]])
+        if (old[k] !== v[k])
+          $(q).textContent = v[k];
+      if (old.icon !== v.icon)
+        $(".go ha-icon").setAttribute("icon", v.icon);
+      if (old.map !== v.map) {
+        if (v.map)
+          $(".map").src = v.map;
+        else
+          $(".map").removeAttribute("src");
+      }
+      if (old.picked !== v.picked)
+        root.querySelectorAll(".rooms button").forEach((b) => {
+          const on = picked.some((r) => String(r.segment) === b.dataset.r);
+          b.classList.toggle("sel", on);
+          b.setAttribute("aria-pressed", on);
+        });
+      for (const k of ["warn", "sets", "parts"])
+        if (old[k] !== v[k])
+          $(`.${k}`).innerHTML = v[k];
+      this._shown = v;
+    }
+  }
+
   // src/index.js
   var CARDS = [
     ["living-appliance-card", ApplianceCard, "Living Appliance", "Washer, oven, air fryer or anything behind a smart plug"],
@@ -1885,6 +2578,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     ["living-forecast-card", ForecastCard, "Living Forecast", "Next hours and days with animated icons"],
     ["living-nanoleaf-card", NanoleafCard, "Living Nanoleaf", "Light panels drawn in the shape of your wall"],
     ["living-plant-card", PlantCard, "Living Plant", "What a plant needs: water, light or fertilizer"],
+    ["living-vacuum-card", VacuumCard, "Living Vacuum", "Robot vacuum with its map, rooms and spare parts"],
+    ["living-media-card", MediaCard, "Living Media", "Projector, TV or music, with what is playing"],
+    ["living-printer-card", PrinterCard, "Living 3D Printer", "The print grows layer by layer"],
+    ["living-door-card", DoorCard, "Living Door", "A door or window that opens like the real one"],
     ["living-standing-desk-card", StandingDeskCard, "Living Standing Desk", "Desk that goes up and down with the real one"],
     ["living-dehumidifier-orb", DehumidifierOrb, "Living Dehumidifier Orb", "Animated circle to add to another card"]
   ];

@@ -18,7 +18,7 @@ customElements.define('ha-icon', class extends HTMLElement {
     const name = `mdi${(this.getAttribute('icon') || '').slice(4).split('-').map((x) => x[0]?.toUpperCase() + x.slice(1)).join('')}`;
     if (!mdi[name]) console.error(`unknown icon ${this.getAttribute('icon')}`);
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
-    this.shadowRoot.innerHTML = `<style>:host{display:inline-flex}svg{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentcolor}</style><svg viewBox="0 0 24 24"><path d="${mdi[name] || ''}"/></svg>`;
+    this.shadowRoot.innerHTML = `<style>span{display:inline-flex;vertical-align:middle;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}svg{width:100%;height:100%;fill:currentcolor}</style><span><svg viewBox="0 0 24 24"><path d="${mdi[name] || ''}"/></svg></span>`;
   }
 });
 
@@ -44,7 +44,7 @@ function history(id) {
 const cards = [];
 window.calls = [];
 const patch = (id, state, attributes = {}) => {
-  states = { ...states, [id]: { ...states[id], state: state ?? states[id].state, attributes: { ...states[id].attributes, ...attributes } } };
+  states = { ...states, [id]: { ...states[id], state: state ?? states[id].state, ...(state && state !== states[id].state ? { last_changed: new Date().toISOString() } : {}), attributes: { ...states[id].attributes, ...attributes } } };
   update();
 };
 function hass() {

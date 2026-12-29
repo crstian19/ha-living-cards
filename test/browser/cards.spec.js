@@ -19,7 +19,7 @@ for (const width of [360, 412, 1280]) {
     test(`every scene fits at ${width} px in ${lang}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const ids = Object.keys(SCENES).filter((id) => !id.startsWith('orb'));
-      const pairs = ['temperature.humidity', 'co2.pm25'], alone = ids.filter((id) => !pairs.join('.').split('.').includes(id));
+      const pairs = ['temperature.humidity', 'co2.pm25', 'viewers'], alone = ids.filter((id) => !pairs.join('.').split('.').includes(id));
       const errors = await open(page, `lang=${lang}&only=${[...pairs, ...alone].join(',')}`);
       expect(errors).toEqual([]);
       const problems = await page.evaluate(() => {
@@ -27,8 +27,8 @@ for (const width of [360, 412, 1280]) {
         for (const el of document.querySelectorAll('[data-scene]')) {
           const box = el.getBoundingClientRect(), text = el.shadowRoot.querySelector('ha-card').textContent;
           if (/undefined|NaN|\{|null/.test(text)) out.push(`${el.dataset.scene}: ${text}`);
-          for (const n of el.shadowRoot.querySelectorAll('.pill,.name,.w,.cells b,.cells span,.top span,.days span,button')) {
-            if (n.closest('.fx2')) continue;
+          for (const n of el.shadowRoot.querySelectorAll('.pill,.name,.w,.cells b,.cells span,.top span,.days span,button,.state,.warn span,.rooms span,.sets select,.parts p span,.parts p b')) {
+            if (n.closest('.fx2') || !n.getClientRects().length) continue;
             const r = n.getBoundingClientRect();
             if (r.right > box.right + 1 || r.left < box.left - 1 || n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== 'inline') out.push(`${el.dataset.scene}: ${n.className || n.localName} "${n.textContent.trim()}" does not fit`);
           }
@@ -41,10 +41,25 @@ for (const width of [360, 412, 1280]) {
   }
 }
 
+test('icons stay in the centre, whatever the line height of the font', async ({ page }) => {
+  await open(page, `only=${Object.keys(SCENES).join(',')}`);
+  const off = await page.evaluate(() => {
+    document.body.style.lineHeight = '2.4';
+    const out = [];
+    for (const el of document.querySelectorAll('[data-scene]')) for (const icon of el.shadowRoot.querySelectorAll('ha-icon:only-child')) {
+      const a = icon.shadowRoot.querySelector('svg').getBoundingClientRect(), b = icon.parentElement.getBoundingClientRect();
+      const x = a.left + a.width / 2 - b.left - b.width / 2, y = a.top + a.height / 2 - b.top - b.height / 2;
+      if (a.width && Math.max(Math.abs(x), Math.abs(y)) > 0.1) out.push(`${el.dataset.scene}: ${icon.getAttribute('icon')} ${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    return out;
+  });
+  expect(off).toEqual([]);
+});
+
 test('cards are registered for the card picker', async ({ page }) => {
   await open(page, 'only=washer');
   const cards = await page.evaluate(() => window.customCards.map((c) => ({ ...c, element: !!customElements.get(c.type) })));
-  expect(cards).toHaveLength(12);
+  expect(cards).toHaveLength(16);
   for (const c of cards) expect(c).toMatchObject({ element: true, name: expect.stringMatching(/^Living /), description: expect.any(String) });
 });
 
@@ -259,6 +274,132 @@ test('a plant without the integration data still shows its state', async ({ page
   await expect(card(page, 'plant').locator('ha-card')).not.toContainText(/NaN|undefined/);
 });
 
+test('the robot is sent only by its button, to the rooms picked first', async ({ page }) => {
+  await open(page, 'only=vacuum');
+  const robot = card(page, 'vacuum'), go = robot.locator('.go'), room = (n) => robot.locator(`[data-r="${n}"]`);
+  await expect(go).toHaveText('Clean everything');
+  await room(2).click();
+  await expect(go).toHaveText('Clean: Kitchen');
+  await room(5).click();
+  await room(1).click();
+  await room(1).click();
+  await expect(go).toHaveText('Clean 2 rooms');
+  await expect(room(2)).toHaveAttribute('aria-pressed', 'true');
+  expect(await calls(page)).toEqual([]);
+  await go.click();
+  expect(await calls(page)).toEqual([['vacuum.send_command', { command: 'app_segment_clean', params: [{ segments: [2, 5], repeat: 1 }] }]]);
+  await expect(go).toHaveText('Clean everything');
+  await go.click();
+  expect(await calls(page)).toEqual([['vacuum.start', {}]]);
+});
+
+test('the main button of the robot follows what it is doing', async ({ page }) => {
+  await open(page, 'only=vacuum');
+  const robot = card(page, 'vacuum'), go = robot.locator('.go');
+  await robot.locator('[data-r="2"]').click();
+  await page.evaluate(() => { window.setState('vacuum.vacuum', 'cleaning'); window.setState('sensor.vacuum_room', 'Kitchen'); });
+  await expect(robot.locator('.pill')).toHaveText('Cleaning · Kitchen');
+  await expect(robot.locator('.rooms button:enabled')).toHaveCount(0);
+  await go.click();
+  await page.evaluate(() => window.setState('vacuum.vacuum', 'paused'));
+  await expect(go).toHaveText('Continue');
+  await go.click(); // continues the same cleaning, whatever was picked
+  await robot.locator('[data-s=return_to_base]').click();
+  expect((await calls(page)).map(([service]) => service)).toEqual(['vacuum.pause', 'vacuum.start', 'vacuum.return_to_base']);
+  await page.evaluate(() => window.setState('vacuum.vacuum', 'unavailable'));
+  await expect(robot.locator('.pill')).toHaveText('Offline');
+  await expect(robot.locator('button:enabled,select:enabled')).toHaveCount(0);
+});
+
+test('the settings and the problems of the robot', async ({ page }) => {
+  await open(page, 'only=vacuum');
+  const robot = card(page, 'vacuum');
+  await robot.locator('select').first().selectOption('max');
+  await robot.locator('select').nth(1).selectOption('mop');
+  expect(await calls(page)).toEqual([['vacuum.set_fan_speed', { fan_speed: 'max' }], ['select.select_option', { option: 'mop' }]]);
+  await expect(robot.locator('.warn')).toHaveText('Dock: empty the dirty water');
+  await expect(robot.locator('.parts .late')).toHaveText(/Sensors\s*Clean it/);
+  await page.evaluate(() => window.setState('sensor.vacuum_dock', 'ok'));
+  await expect(robot.locator('.warn')).toBeHidden();
+  await page.evaluate(() => window.setState('sensor.vacuum_dock', 'something_new'));
+  await expect(robot.locator('.warn')).toHaveText('Something new');
+});
+
+test('a robot setting never shows a value it does not have', async ({ page }) => {
+  await open(page, 'only=vacuum');
+  const speed = card(page, 'vacuum').locator('select').first(), water = card(page, 'vacuum').locator('select').nth(2);
+  await page.evaluate(() => window.setState('select.vacuum_water', 'unknown'));
+  await expect(water.locator('option:checked')).toHaveText('–');
+  await page.evaluate(() => { const c = document.querySelector('[data-scene=vacuum]'); c.hass = { ...c._hass, callService: () => Promise.reject(new Error('busy')) }; });
+  await speed.selectOption('max');
+  await expect(speed).toHaveValue('balanced');
+});
+
+test('without pause there is no pause button', async ({ page }) => {
+  await open(page, 'only=music');
+  const play = card(page, 'music').locator('[data-k=play]');
+  await page.evaluate(() => window.setState('media_player.music', null, { supported_features: 16384 | 4096 }));
+  await expect(play).toBeHidden();
+  await page.evaluate(() => window.setState('media_player.music', 'paused'));
+  await play.click();
+  expect(await calls(page)).toEqual([['media_player.media_play', {}]]);
+});
+
+test('a player shows only the buttons that work', async ({ page }) => {
+  await open(page, 'only=projector,projector_off,music');
+  const shown = (id) => card(page, id).locator('.btns button:visible').evaluateAll((all) => all.map((b) => b.dataset.k));
+  expect(await shown('projector')).toEqual(['power', 'previous', 'play', 'next']);
+  expect(await shown('music')).toEqual(['previous', 'play', 'next']);
+  expect(await shown('projector_off')).toEqual([]);
+  await expect(card(page, 'projector_off').locator('.state')).toHaveText('Off');
+  await expect(card(page, 'projector_off').locator('.pill')).toContainText('Last used');
+  await card(page, 'projector').locator('[data-k=play]').click();
+  await card(page, 'projector').locator('[data-k=power]').click();
+  expect(await calls(page)).toEqual([['media_player.media_pause', {}], ['media_player.turn_off', {}]]);
+  await page.evaluate(() => { window.setState('media_player.music', 'unavailable'); window.setState('media_player.projector', 'off'); });
+  await expect(card(page, 'music').locator('.pill')).toHaveText('Offline'); // music has no switch, so this is a fault
+  expect(await shown('projector')).toEqual(['power']);
+  await card(page, 'projector').locator('[data-k=power]').click();
+  expect(await calls(page)).toEqual([['media_player.turn_on', {}]]);
+});
+
+test('people streaming are counted, with their day', async ({ page }) => {
+  await open(page, 'only=viewers');
+  await expect(card(page, 'viewers').locator('.w')).toHaveText('2');
+  await expect(card(page, 'viewers').locator('.pill')).toHaveText('Watching');
+  expect(await card(page, 'viewers').locator('.l').getAttribute('d')).toContain('C');
+  await page.evaluate(() => window.setState('sensor.viewers', '0'));
+  await expect(card(page, 'viewers').locator('.pill')).toHaveText('Nobody watching');
+});
+
+test('the print follows the printer', async ({ page }) => {
+  await open(page, 'only=printer');
+  const it = card(page, 'printer');
+  await expect(it.locator('.pill')).toHaveText('Printing · 47 min left');
+  await expect(it.locator('.state')).toHaveText('62 %');
+  await expect(it.locator('.cells')).toContainText('124/200');
+  await page.evaluate(() => { window.setState('sensor.printer_status', 'complete'); window.setState('sensor.printer_progress', 'unknown'); });
+  await expect(it.locator('.state')).toHaveText('Finished');
+  await page.evaluate(() => window.setState('sensor.printer_status', 'unavailable'));
+  await expect(it.locator('.pill')).toHaveText('Offline');
+  await expect(it.locator('.cells')).toBeEmpty();
+});
+
+test('a door opens on screen, and an unknown state is not a closed door', async ({ page }) => {
+  await open(page, 'only=door');
+  const door = card(page, 'door');
+  await expect(door.locator('.state')).toHaveText('Closed');
+  await page.evaluate(() => window.setState('binary_sensor.door', 'on'));
+  await expect(door.locator('.state')).toHaveText('Open');
+  await expect(door.locator('.pill')).toContainText('(1 min)'); // not since the last time in the history
+  await expect(door.locator('ha-card')).toHaveClass('on open');
+  await page.evaluate(() => { document.querySelector('[data-scene=door]').loaded([{ a: Date.now() - 24 * 3600e3, b: Infinity }]); window.setState('binary_sensor.door', 'on', { n: 1 }); });
+  await expect(door.locator('.hum')).toBeEmpty(); // open since yesterday is not "not opened today"
+  await page.evaluate(() => window.setState('binary_sensor.door', 'unknown'));
+  await expect(door.locator('.state')).toHaveText('–');
+  await expect(door.locator('.pill')).toHaveText('Offline');
+});
+
 test('a power reading does not restart the animations', async ({ page }) => {
   await open(page, 'only=washer');
   const same = await page.evaluate(() => {
@@ -281,9 +422,9 @@ test.describe('touch', () => {
     await page.waitForTimeout(400);
     return { scrolled: Math.abs((await page.evaluate(() => scrollY)) - from), sent: await calls(page) };
   }
-  for (const [id, service] of [['blind', 'cover.set_cover_position'], ['panels', 'light.turn_on']]) {
+  for (const [id, service] of [['blind', 'cover.set_cover_position'], ['panels', 'light.turn_on'], ['music', 'media_player.volume_set']]) {
     test(`${id}: scrolling the page over the slider never sends an order`, async ({ page }) => {
-      await open(page, 'only=washer,blind,panels,purifier,desk');
+      await open(page, 'only=washer,blind,panels,purifier,music,desk');
       const slider = card(page, id).locator('input'), before = await slider.inputValue();
       // A flick lifts the finger before the slider is restored, a slow swipe after it.
       for (const [dx, dy, steps] of [[0, -150, 10], [0, -60, 3], [-50, -150, 10], [0, 60, 3], [0, 100, 10]]) {
@@ -294,7 +435,7 @@ test.describe('touch', () => {
       }
     });
     test(`${id}: dragging the slider sends one order`, async ({ page }) => {
-      await open(page, 'only=washer,blind,panels,purifier,desk');
+      await open(page, 'only=washer,blind,panels,purifier,music,desk');
       const { sent } = await swipe(page, card(page, id).locator('input'), 60, 5);
       expect(sent).toHaveLength(1);
       expect(sent[0][0]).toBe(service);

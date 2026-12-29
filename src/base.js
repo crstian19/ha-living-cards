@@ -56,6 +56,6 @@ export class LivingCard extends (globalThis.HTMLElement || class {}) {
   changed() {}
   forget() {}
   getGridOptions() { return { columns: 12, rows: 'auto' }; }
-  call(domain, service, data = {}) { this._hass.callService(domain, service, data, { entity_id: this._config.entity }); }
+  call(domain, service, data = {}) { return this._hass.callService(domain, service, data, { entity_id: this._config.entity }); }
   more(entityId) { this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId } })); }
 }

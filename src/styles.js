@@ -35,7 +35,11 @@ export const ORB_STYLE = `
   @keyframes blink{50%{opacity:.35}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
 
+// Without this the icon sits on a line of text, and the height of that line depends on the font.
+export const ICON_STYLE = 'ha-icon{display:flex;align-items:center;justify-content:center}';
+
 export const STYLE = `
+  ${ICON_STYLE}
   ha-card{position:relative;padding:16px 20px;cursor:pointer;overflow:hidden;color:var(--primary-text-color);--c:158,158,158;--level:0%}
   ha-card>*{position:relative}
   .glow{position:absolute!important;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;background:radial-gradient(circle at calc(100% - 58px) 82px,rgba(var(--c),.28),transparent 62%)}
@@ -55,3 +59,7 @@ export const RANGE_STYLE = `
   input{-webkit-appearance:none;appearance:none;width:100%;margin:0;height:28px;background:none;cursor:pointer;touch-action:pan-y;outline-offset:2px}
   input::-webkit-slider-runnable-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))} input::-moz-range-track{height:8px;border-radius:5px;background:linear-gradient(90deg,rgb(var(--c)) var(--v),rgba(127,127,127,.25) var(--v))}
   input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)} input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:rgb(var(--c));border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.35)}`;
+
+export const BUTTON_STYLE = `
+  button,select{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:14px;font-size:13px;font-weight:600;background:rgba(127,127,127,.12);-webkit-tap-highlight-color:transparent;--mdc-icon-size:21px}
+  button:focus-visible,select:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(var(--c),.35)} button.sel{background:rgba(var(--c),.85);color:#fff} button[disabled],select[disabled]{opacity:.35;cursor:default;pointer-events:none}`;

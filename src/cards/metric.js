@@ -1,6 +1,6 @@
 import { LivingCard, esc } from '../base.js';
 import { airQuality } from '../air.js';
-import { DAY } from '../history.js';
+import { DAY, dayHistory, hourlyMax } from '../history.js';
 import { STYLE } from '../styles.js';
 
 const BLUE = '33,150,243', GREEN = '67,160,71', AMBER = '214,140,0', RED = '229,57,53';
@@ -9,6 +9,7 @@ export const METRICS = {
   temperature: { icon: 'mdi:thermometer', digits: 1, unit: '°C', level: (v, unit) => pick(unit === '°F' ? ((v - 32) * 5) / 9 : v, [[18, 'm_cold', BLUE], [20, 'm_cool', '0,172,193'], [25, 'm_comfortable', GREEN], [27, 'm_warm', AMBER], [Infinity, 'm_hot', RED]]) },
   humidity: { icon: 'mdi:water-percent', digits: 0, unit: '%', level: (v) => pick(v, [[30, 'm_dry', AMBER], [60.5, 'm_fine', '0,150,190'], [70, 'm_humid', AMBER], [Infinity, 'm_very_humid', RED]]) },
   co2: { icon: 'mdi:molecule-co2', digits: 0, unit: 'ppm', level: (v) => pick(v, [[800, 'm_fresh_air', GREEN], [1200, 'm_stuffy', AMBER], [Infinity, 'm_ventilate', RED]]) },
+  viewers: { icon: 'mdi:play-network', digits: 0, unit: '', level: (v) => (v === 0 ? ['m_nobody', '158,158,158'] : pick(v, [[Infinity, 'm_watching', '0,150,190']])) },
   pm25: { icon: 'mdi:blur', digits: 0, unit: 'µg/m³', level: airQuality },
 };
 
@@ -44,6 +45,7 @@ export class MetricCard extends LivingCard {
   }
   async load() {
     const id = this._config.entity;
+    if (this._config.kind === 'viewers') { const now = Date.now(); return hourlyMax(await dayHistory(this._hass, id, now), now).map((mean) => ({ mean })); }
     return (await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - DAY).toISOString(), statistic_ids: [id], period: 'hour', types: ['mean'] }))[id] || [];
   }
   loaded(hours) {

@@ -280,5 +280,17 @@ describe('suggestions', () => {
     expect(allowed('plant/get_info')).toBe(true);
     expect(allowed('plant/replace_sensor')).toBe(false);
   });
+  test('a robot, a printer, a player and a door get their card', () => {
+    const ids = ['vacuum.r', 'sensor.r_battery', 'image.r_map', 'sensor.r_filter_time_left'], options = ['idle', 'printing'];
+    const [robot] = suggest([s('vacuum.r'), s('sensor.r_battery', { device_class: 'battery' }), s('image.r_map'), s('sensor.r_filter_time_left', { unit_of_measurement: 'h' })], ids.map((e) => on(e, 'r')));
+    expect(robot.config).toMatchObject({ type: 'custom:living-vacuum-card', battery_entity: 'sensor.r_battery', map_entity: 'image.r_map', parts: [{ entity: 'sensor.r_filter_time_left' }] });
+    expect(types([s('sensor.p_status', { options }), s('sensor.p_print_status', { options })], ['sensor.p_status', 'sensor.p_print_status'].map((e) => on(e, 'p')))).toEqual(['printer-card']);
+    const bambu = [s('sensor.b_current_stage', { options: ['printing', 'changing_filament'] }), s('sensor.b_print_status', { options: ['running', 'finish'] }), s('sensor.b_bed_target_temperature', { unit_of_measurement: '°C' }), s('sensor.b_bed_temperature', { unit_of_measurement: '°C' })];
+    const found = suggest(bambu, bambu.map((x) => on(x.entity_id, 'b')));
+    expect(found).toHaveLength(1);
+    expect(found[0].config).toMatchObject({ status_entity: 'sensor.b_print_status', bed_entity: 'sensor.b_bed_temperature' });
+    expect(types([s('media_player.tv', { device_class: 'tv' }), s('binary_sensor.front', { device_class: 'door' }), s('binary_sensor.leak', { device_class: 'moisture' })])).toEqual(['media-card', 'door-card']);
+    expect(types([s('media_player.car'), s('binary_sensor.car_door', { device_class: 'door' }), s('device_tracker.car')], ['media_player.car', 'binary_sensor.car_door', 'device_tracker.car'].map((e) => on(e, 'car')))).toEqual([]);
+  });
   test('all batteries share one card', () => expect(suggest(['a', 'b'].map((x) => s(`sensor.${x}`, { device_class: 'battery', unit_of_measurement: '%' })))[0].config.entities).toHaveLength(2));
 });

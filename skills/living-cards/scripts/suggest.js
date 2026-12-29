@@ -15,6 +15,8 @@ export function suggest(states, entities = [], devices = [], areas = []) {
   const sensor = (s, c) => domain(s) === 'sensor' && cls(s) === c;
   // Cars have covers, climate and presence too, but they are not rooms.
   const inCar = (s) => siblings(s).some((x) => domain(x) === 'device_tracker');
+  // Bambu Lab calls it `running`, and uses `printing` for one of the stages.
+  const printStatus = (s) => domain(s) === 'sensor' && (s.attributes.options?.includes('printing') || (s.attributes.options?.includes('running') && /print/.test(s.entity_id)));
   const out = [];
   const add = (s, type, config, note) => {
     const clean = Object.fromEntries(Object.entries(config).filter(([, v]) => v !== undefined));
@@ -34,7 +36,15 @@ export function suggest(states, entities = [], devices = [], areas = []) {
     } else if (d === 'fan' && a.preset_modes?.length && sibling(s, (x) => sensor(x, 'pm25'))) {
       add(s, 'purifier-card', { entity: s.entity_id, name: name(s), pm_entity: sibling(s, (x) => sensor(x, 'pm25')), rpm_entity: sibling(s, (x) => domain(x) === 'sensor' && x.attributes.unit_of_measurement === 'rpm'), filter_entity: sibling(s, (x) => /filter/.test(x.entity_id) && x.attributes.unit_of_measurement === '%') }, `presets: ${a.preset_modes.join(', ')}`);
     } else if (d === 'plant' && a.moisture_status !== undefined) add(s, 'plant-card', { entity: s.entity_id }, a.entity_picture ? undefined : 'no photo: shape can be leafy or bonsai');
-    else if (d === 'weather') add(s, 'forecast-card', { entity: s.entity_id });
+    else if (d === 'vacuum') {
+      const parts = siblings(s).filter((x) => domain(x) === 'sensor' && x.attributes.unit_of_measurement === 'h' && /(brush|filter|sensor).*left/.test(x.entity_id));
+      add(s, 'vacuum-card', { entity: s.entity_id, name: name(s), battery_entity: sibling(s, (x) => sensor(x, 'battery')), map_entity: sibling(s, (x) => ['image', 'camera'].includes(domain(x))), parts: parts.length ? parts.map((x) => ({ entity: x.entity_id, name: name(x) })) : undefined }, 'rooms need the segment number of each room, and parts their life in hours (max)');
+    } else if (d === 'media_player' && !inCar(s)) add(s, 'media-card', { entity: s.entity_id, name: name(s) }, cls(s) === 'tv' ? 'kind: projector if it is one' : undefined);
+    else if (d === 'binary_sensor' && ['door', 'window', 'opening'].includes(cls(s)) && !inCar(s)) add(s, 'door-card', { entity: s.entity_id, name: name(s) }, cls(s) === 'opening' ? 'kind: window if it is on one' : undefined);
+    else if (d === 'sensor' && printStatus(s) && !out.some((x) => x.config.type === 'custom:living-printer-card' && dev({ entity_id: x.config.status_entity }) === dev(s))) {
+      const find = (test, unit) => sibling(s, (x) => domain(x) === 'sensor' && !/target/.test(x.entity_id) && test.test(x.entity_id) && (!unit || unit.includes(x.attributes.unit_of_measurement)));
+      add(s, 'printer-card', { name: deviceName(s) || name(s), status_entity: sibling(s, (x) => printStatus(x) && /print_status/.test(x.entity_id)) || s.entity_id, progress_entity: find(/percent|progress/, ['%']), remaining_entity: find(/remaining/, ['min', 'h', 's']), nozzle_entity: find(/nozzle/, ['°C', '°F']), bed_entity: find(/bed/, ['°C', '°F']) });
+    } else if (d === 'weather') add(s, 'forecast-card', { entity: s.entity_id });
     else if (d === 'light' && registry.get(s.entity_id)?.platform === 'nanoleaf') add(s, 'nanoleaf-card', { entity: s.entity_id, name: name(s) }, 'ask for a photo of the wall to write the layout');
     else if (d === 'humidifier' && cls(s) === 'dehumidifier') add(s, 'dehumidifier-orb', { entity: s.entity_id, power_entity: sibling(s, (x) => sensor(x, 'power')), tank_entity: sibling(s, (x) => domain(x) === 'binary_sensor' && /tank|bucket|full/.test(x.entity_id)) }, 'only the circle: it goes inside another card');
     else if (d === 'binary_sensor' && ['occupancy', 'motion', 'presence'].includes(cls(s)) && !inCar(s)) add(s, 'presence-card', { entity: s.entity_id, lux_entity: sibling(s, (x) => sensor(x, 'illuminance')), name: name(s) });

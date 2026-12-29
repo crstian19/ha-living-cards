@@ -22,11 +22,15 @@ Home Assistant dashboard cards that show what your home is doing. The drum fills
 | [Heating](#heating) | `custom:living-heating-card` | Thermostats |
 | [Blind](#blind) | `custom:living-blind-card` | Blinds and shutters with a position |
 | [Air purifier](#air-purifier) | `custom:living-purifier-card` | Fans with presets, PM2.5 and filter life |
-| [Metric](#metric) | `custom:living-metric-card` | Temperature, humidity, CO₂ and PM2.5 |
+| [Metric](#metric) | `custom:living-metric-card` | Temperature, humidity, CO₂, PM2.5 and people streaming |
 | [Presence](#presence) | `custom:living-presence-card` | Occupancy and motion sensors |
 | [Batteries](#batteries) | `custom:living-battery-card` | Every battery at home |
 | [Forecast](#forecast) | `custom:living-forecast-card` | Weather entities |
 | [Plant](#plant) | `custom:living-plant-card` | Houseplants and bonsais with a soil sensor |
+| [Robot vacuum](#robot-vacuum) | `custom:living-vacuum-card` | Map, rooms, settings and spare parts |
+| [Media](#media) | `custom:living-media-card` | Projectors, TVs and music |
+| [3D printer](#3d-printer) | `custom:living-printer-card` | Progress, temperatures and layers |
+| [Door](#door) | `custom:living-door-card` | Door and window sensors |
 | [Nanoleaf](#nanoleaf) | `custom:living-nanoleaf-card` | Triangle light panels |
 | [Standing desk](#standing-desk) | `custom:living-standing-desk-card` | Motorised desks |
 | [Dehumidifier orb](#dehumidifier-orb) | `custom:living-dehumidifier-orb` | An animated circle for your own card |
@@ -216,8 +220,8 @@ kind: co2
 
 | Option | Default | Description |
 |---|---|---|
-| `entity` | **Required** | Sensor with a `state_class` |
-| `kind` | **Required** | `temperature` (°C or °F), `humidity`, `co2` or `pm25` |
+| `entity` | **Required** | Sensor with a `state_class`; any sensor for `viewers` |
+| `kind` | **Required** | `temperature` (°C or °F), `humidity`, `co2`, `pm25` or `viewers` |
 | `icon` | Depends on `kind` | Icon next to the name |
 
 Temperatures in °F are converted before the verdict:
@@ -228,6 +232,7 @@ Temperatures in °F are converted before the verdict:
 | `humidity` | Dry < 30 ≤ Fine ≤ 60 < Humid < 70 ≤ Very humid |
 | `co2` | Fresh air < 800 ≤ A bit stuffy < 1200 ≤ Open a window |
 | `pm25` | Very good ≤ 5 < Good ≤ 15 < Medium ≤ 50 < Poor ≤ 90 < Very poor ≤ 140 < Extremely poor |
+| `viewers` | Nobody watching = 0 < Watching. For Jellyfin or Plex sessions |
 
 ## Presence
 
@@ -305,6 +310,105 @@ entity: plant.juniper
 - The line shows the last 14 days of moisture over the ideal range, so waterings are the jumps.
 - Light is the sum of the last 24 hours. A reading outside its range is shown as a share of the limit: *38 % of the minimum*.
 - The next watering appears only when the integration trusts its own forecast.
+
+## Robot vacuum
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/vacuum-dark.webp"><img alt="Robot vacuum cards: at its dock and cleaning" src="assets/vacuum-light.webp"></picture>
+
+```yaml
+type: custom:living-vacuum-card
+entity: vacuum.robot
+battery_entity: sensor.robot_battery
+map_entity: image.robot_map
+rooms:
+  - name: Kitchen
+    icon: mdi:fridge
+    segment: 5
+settings:
+  - entity: select.robot_cleaning_mode
+    name: Mode
+problems:
+  - sensor.robot_error
+  - sensor.robot_dock_error
+parts:
+  - entity: sensor.robot_filter_time_left
+    name: Filter
+    max: 150
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Vacuum entity |
+| `battery_entity` | | Battery level, in % |
+| `map_entity` | | Image or camera with the map |
+| `room_entity` | | Room it is in. Add `room` to an entry of `rooms` to translate its name |
+| `area_entity`, `time_entity` | | Area and minutes of the last cleaning |
+| `finished_entity` | | When the last cleaning ended |
+| `rooms` | | `name`, `segment` and `icon` of each room |
+| `settings` | | Select entities, such as the mode or the water |
+| `problems` | | Error entities. The first one with a problem is shown |
+| `parts` | | Hours left of each part, with its whole life in `max` (`200`). `clean: true` for parts that are cleaned, not replaced |
+
+- Pick one or more rooms and then press the blue button. A single tap never sends the robot away.
+- `rooms` uses the `app_segment_clean` command of Roborock and Xiaomi robots. Leave it out with other brands.
+
+## Media
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/media-dark.webp"><img alt="Media cards: a projector playing, music and a projector that is off" src="assets/media-light.webp"></picture>
+
+```yaml
+type: custom:living-media-card
+entity: media_player.projector
+kind: projector
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Media player |
+| `kind` | `tv` for TVs, `music` for the rest | `projector`, `tv` or `music` |
+
+- Only the buttons that the player supports at that moment are shown.
+- A projector or a TV that leaves the network counts as off, not as a fault.
+- The strip shows when it was on; for music, when it was playing.
+
+## 3D printer
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/printer-dark.webp"><img alt="3D printer cards: printing and ready" src="assets/printer-light.webp"></picture>
+
+```yaml
+type: custom:living-printer-card
+status_entity: sensor.printer_print_status
+progress_entity: sensor.printer_progress
+remaining_entity: sensor.printer_remaining_time
+nozzle_entity: sensor.printer_nozzle_temperature
+bed_entity: sensor.printer_bed_temperature
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `status_entity` | **Required** | Print status. Knows the names used by Elegoo, Bambu Lab, OctoPrint and Moonraker |
+| `progress_entity` | | Progress, in % |
+| `remaining_entity` | | Time left, in seconds, minutes, hours or days |
+| `nozzle_entity`, `bed_entity` | | Temperatures |
+| `layer_entity`, `layers_entity` | | Current layer and total |
+| `file_entity` | | Name of the file |
+| `camera_entity` | | Camera, shown only while it prints |
+
+The boat grows with the progress and the nozzle moves only while it prints.
+
+## Door
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/door-dark.webp"><img alt="Door cards: a closed door and an open window" src="assets/door-light.webp"></picture>
+
+```yaml
+type: custom:living-door-card
+entity: binary_sensor.front_door
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Binary sensor |
+| `kind` | From its device class | `door` or `window` |
 
 ## Nanoleaf
 
