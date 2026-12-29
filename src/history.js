@@ -21,8 +21,8 @@ export function periodsOf(history, value, end) {
   return out;
 }
 
-export async function dayHistory(hass, id, end = Date.now()) {
-  return (await hass.callWS({ type: 'history/history_during_period', start_time: new Date(end - DAY).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true }))[id] || [];
+export async function dayHistory(hass, id, end = Date.now(), span = DAY) {
+  return (await hass.callWS({ type: 'history/history_during_period', start_time: new Date(end - span).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true }))[id] || [];
 }
 export const dayPeriods = async (hass, id, value) => periodsOf(await dayHistory(hass, id), value, Infinity);
 
@@ -48,3 +48,10 @@ export function livePeriods(periods, on, changed, now) {
 export const knownStates = (history) => history.filter((p) => !['unavailable', 'unknown'].includes(p.s));
 
 export const clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));
+
+export const readings = (history) => history.map((p) => ({ at: p.lu * 1000, v: parseFloat(p.s) })).filter((p) => !Number.isNaN(p.v));
+// A value stays until the next reading, so the line goes in steps. Values go from 0 to 100.
+export function stepPath(points, from, to, w, h) {
+  const f = (n) => Math.round(n * 10) / 10, x = (at) => f(((Math.min(to, Math.max(from, at)) - from) / (to - from)) * w), y = (v) => f(h - (Math.min(100, Math.max(0, v)) / 100) * h);
+  return points.length ? `${points.map((p, i) => (i ? `H${x(p.at)}V${y(p.v)}` : `M${x(p.at)},${y(p.v)}`)).join('')}H${f(w)}` : '';
+}

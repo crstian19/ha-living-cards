@@ -2,6 +2,10 @@ import { ApplianceCard } from './cards/appliance.js';
 import { BatteryCard } from './cards/battery.js';
 import { BlindCard } from './cards/blind.js';
 import { DehumidifierOrb } from './cards/dehumidifier-orb.js';
+import { CarCard } from './cards/car.js';
+import { CarBodyCard } from './cards/car-body.js';
+import { CarChargeCard } from './cards/car-charge.js';
+import { CarClimateCard } from './cards/car-climate.js';
 import { DoorCard } from './cards/door.js';
 import { ForecastCard } from './cards/forecast.js';
 import { HeatingCard } from './cards/heating.js';
@@ -26,6 +30,10 @@ const CARDS = [
   ['living-forecast-card', ForecastCard, 'Living Forecast', 'Next hours and days with animated icons'],
   ['living-nanoleaf-card', NanoleafCard, 'Living Nanoleaf', 'Light panels drawn in the shape of your wall'],
   ['living-plant-card', PlantCard, 'Living Plant', 'What a plant needs: water, light or fertilizer'],
+  ['living-car-card', CarCard, 'Living Car', 'An electric car with its battery, range and week'],
+  ['living-car-body-card', CarBodyCard, 'Living Car Body', 'Doors, windows, tyres and locks of the car'],
+  ['living-car-charge-card', CarChargeCard, 'Living Car Charge', 'Charging, limits and what it costs'],
+  ['living-car-climate-card', CarClimateCard, 'Living Car Climate', 'Temperature and heated seats of the car'],
   ['living-vacuum-card', VacuumCard, 'Living Vacuum', 'Robot vacuum with its map, rooms and spare parts'],
   ['living-media-card', MediaCard, 'Living Media', 'Projector, TV or music, with what is playing'],
   ['living-printer-card', PrinterCard, 'Living 3D Printer', 'The print grows layer by layer'],

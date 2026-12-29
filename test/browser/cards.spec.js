@@ -4,6 +4,7 @@ import { STRINGS } from '../../src/i18n.js';
 
 const card = (page, id) => page.locator(`[data-scene="${id}"]`);
 const calls = (page) => page.evaluate(() => window.calls.splice(0).map(({ service, data }) => [service, data]));
+const targets = (page) => page.evaluate(() => window.calls.splice(0).map(({ service, data, id }) => [service, data, id]));
 async function open(page, query) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -27,7 +28,7 @@ for (const width of [360, 412, 1280]) {
         for (const el of document.querySelectorAll('[data-scene]')) {
           const box = el.getBoundingClientRect(), text = el.shadowRoot.querySelector('ha-card').textContent;
           if (/undefined|NaN|\{|null/.test(text)) out.push(`${el.dataset.scene}: ${text}`);
-          for (const n of el.shadowRoot.querySelectorAll('.pill,.name,.w,.cells b,.cells span,.top span,.days span,button,.state,.warn span,.rooms span,.sets select,.parts p span,.parts p b')) {
+          for (const n of el.shadowRoot.querySelectorAll('.pill,.name,.w,.cells b,.cells span,.top span,.days span,button,.state,.warn span,.rooms span,.sets select,.parts p span,.parts p b,.part span,.part b,.p span,.p b,.far,.facts span,.sl span,.row span')) {
             if (n.closest('.fx2') || !n.getClientRects().length) continue;
             const r = n.getBoundingClientRect();
             if (r.right > box.right + 1 || r.left < box.left - 1 || n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== 'inline') out.push(`${el.dataset.scene}: ${n.className || n.localName} "${n.textContent.trim()}" does not fit`);
@@ -59,7 +60,7 @@ test('icons stay in the centre, whatever the line height of the font', async ({ 
 test('cards are registered for the card picker', async ({ page }) => {
   await open(page, 'only=washer');
   const cards = await page.evaluate(() => window.customCards.map((c) => ({ ...c, element: !!customElements.get(c.type) })));
-  expect(cards).toHaveLength(16);
+  expect(cards).toHaveLength(20);
   for (const c of cards) expect(c).toMatchObject({ element: true, name: expect.stringMatching(/^Living /), description: expect.any(String) });
 });
 
@@ -408,6 +409,130 @@ test('a power reading does not restart the animations', async ({ page }) => {
     return [orb === root.querySelector('.orb'), root.querySelector('.num').textContent];
   });
   expect(same).toEqual([true, '431']);
+});
+
+test('no button of the car sends anything with one tap', async ({ page }) => {
+  await page.clock.install();
+  await open(page, 'only=car,car_body,car_charge,car_climate');
+  for (const id of ['car', 'car_body', 'car_charge', 'car_climate']) {
+    const buttons = card(page, id).locator('button:visible');
+    for (let i = 0; i < await buttons.count(); i++) {
+      await buttons.nth(i).click();
+      await page.clock.runFor(1000);
+      expect([id, i, await calls(page)]).toEqual([id, i, []]);
+      await page.clock.runFor(20000);
+    }
+    await expect(card(page, id).locator('.ask')).toHaveCount(0);
+  }
+});
+
+test('the second tap sends the order, a double tap does not', async ({ page }) => {
+  await open(page, 'only=car_body');
+  const unlock = card(page, 'car_body').getByText('Unlock').locator('..'), lock = card(page, 'car_body').getByText('Lock', { exact: true }).locator('..');
+  await unlock.dblclick();
+  expect(await calls(page)).toEqual([]);
+  await expect(unlock).toHaveClass(/ask/);
+  // Asking on another button takes the question away from the first.
+  await lock.click();
+  await expect(unlock).not.toHaveClass(/ask/);
+  await page.waitForTimeout(500);
+  await lock.click();
+  expect(await targets(page)).toEqual([['lock.lock', {}, 'lock.car']]);
+  await expect(lock).not.toHaveClass(/ask/);
+});
+
+test('the limit, the temperature and the seats are sent by their button', async ({ page }) => {
+  await open(page, 'only=car_charge,car_climate');
+  const limit = card(page, 'car_charge').locator('[data-k=limit]'), climate = card(page, 'car_climate');
+  await limit.locator('input').fill('90');
+  await climate.locator('.more').click();
+  await climate.locator('select').first().selectOption('low');
+  await page.waitForTimeout(1200);
+  expect(await calls(page)).toEqual([]);
+  await limit.locator('.apply').click();
+  await climate.locator('.ctl .apply').click();
+  await climate.locator('.save').click();
+  expect(await targets(page)).toEqual([['number.set_value', { value: 90 }, 'number.ev_limit'], ['climate.set_temperature', { temperature: 21.5 }, 'climate.car'], ['select.select_option', { option: 'low' }, 'select.car_left']]);
+});
+
+test('several seats are sent together, and only the seats', async ({ page }) => {
+  await open(page, 'only=car_climate');
+  const climate = card(page, 'car_climate');
+  await page.evaluate(() => { window.opened = 0; document.addEventListener('hass-more-info', () => { window.opened++; }); });
+  await climate.locator('select').nth(0).selectOption('low');
+  await climate.locator('select').nth(1).selectOption('medium');
+  await climate.locator('.save').click();
+  expect(await targets(page)).toEqual([['select.select_option', { option: 'low' }, 'select.car_left'], ['select.select_option', { option: 'medium' }, 'select.car_right']]);
+  expect(await page.evaluate(() => window.opened)).toBe(0);
+});
+
+test('a proposal is gone when the page comes back', async ({ page }) => {
+  await open(page, 'only=car_charge,car_climate');
+  await card(page, 'car_climate').locator('.more').click();
+  await card(page, 'car_charge').locator('[data-k=limit] input').fill('90');
+  await page.evaluate(() => { for (const el of document.querySelectorAll('[data-scene]')) { const at = el.parentNode; el.remove(); at.append(el); } });
+  await expect(card(page, 'car_climate').locator('.ctl .apply')).toBeHidden();
+  await expect(card(page, 'car_charge').locator('[data-k=limit] .apply')).toBeHidden();
+});
+
+test('missing readings of a car are not good news', async ({ page }) => {
+  await open(page, 'only=car,car_body,car_charge');
+  await page.evaluate(() => {
+    for (const id of ['binary_sensor.door_fl', 'binary_sensor.car_trunk']) window.setState(id, 'off');
+    window.setState('sensor.tyre_rl', '2.9'); window.setState('sensor.car_km', 'unavailable'); window.setState('sensor.ev_night', '212000', { unit_of_measurement: 'Wh' });
+  });
+  const pill = card(page, 'car_body').locator('.pill');
+  await expect(pill).toHaveText('All closed');
+  await page.evaluate(() => window.setState('binary_sensor.car_windows', 'unavailable'));
+  await expect(pill).toHaveText('No data');
+  await expect(card(page, 'car').locator('.trip')).toContainText('338 km');
+  await expect(card(page, 'car_charge').locator('.cells')).toContainText('273 kWh');
+});
+
+test('a car without a status shows when it was read', async ({ page }) => {
+  await open(page, 'only=car_plain,car_climate_plain');
+  const car = card(page, 'car_plain'), climate = card(page, 'car_climate_plain');
+  await expect(car.locator('.pill')).toContainText('Parked · last data: ');
+  await expect(car.locator('.hum')).toHaveText('Away from home');
+  await expect(car.locator('.cells div')).toHaveCount(3);
+  await page.evaluate(() => window.setState('binary_sensor.ev3_engine', 'on'));
+  await expect(car.locator('.pill')).toHaveText('Driving');
+  await expect(climate.locator('.num')).toHaveText('Off');
+  await expect(climate.locator('.sets')).toHaveText('Left seatOffWheelOn');
+  await climate.locator('.pow').click();
+  await page.waitForTimeout(500);
+  await climate.locator('.pow').click();
+  expect(await targets(page)).toEqual([['climate.set_hvac_mode', { hvac_mode: 'auto' }, 'climate.ev3']]);
+  await expect(climate.locator('.num')).toHaveText('On');
+});
+
+test('small readings, unknown climate and a summary sensor', async ({ page }) => {
+  await open(page, 'only=car_plain,car_climate_plain,car_body');
+  await page.evaluate(() => {
+    window.setState('sensor.ev3_use', '0.04'); window.setState('climate.ev3', 'unavailable'); window.setState('binary_sensor.car_windows', 'on');
+    const el = document.querySelector('[data-scene=car_body]'); el.setConfig({ ...el._config, doors_entity: 'binary_sensor.car_windows' });
+  });
+  await expect(card(page, 'car_plain').locator('.cells')).toContainText('0.04');
+  await expect(card(page, 'car_climate_plain').locator('.num')).toHaveText('–');
+  await expect(card(page, 'car_body').locator('.part').first()).toHaveText('Doors1 open');
+});
+
+test('a car without network shows its last values, with their date', async ({ page }) => {
+  await open(page, 'only=car_away');
+  await expect(card(page, 'car_away').locator('.pill')).toContainText('Offline · last data: yesterday');
+  await expect(card(page, 'car_away').locator('.num')).toHaveText('31');
+});
+
+test('a car photo that does not load leaves the icon', async ({ page }) => {
+  await page.route('**/broken.webp', (r) => r.abort());
+  await open(page, 'only=car');
+  const set = (picture) => page.evaluate((p) => { const el = document.querySelector('[data-scene=car]'); el.setConfig({ ...el._config, picture: p }); }, picture);
+  await set('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>');
+  await expect(card(page, 'car').locator('.scene img')).toBeVisible();
+  await expect(card(page, 'car').locator('.orb')).toBeHidden();
+  await set('/broken.webp');
+  await expect(card(page, 'car').locator('.orb')).toBeVisible();
+  await expect(card(page, 'car').locator('.scene img')).toBeHidden();
 });
 
 test.describe('touch', () => {

@@ -292,5 +292,17 @@ describe('suggestions', () => {
     expect(types([s('media_player.tv', { device_class: 'tv' }), s('binary_sensor.front', { device_class: 'door' }), s('binary_sensor.leak', { device_class: 'moisture' })])).toEqual(['media-card', 'door-card']);
     expect(types([s('media_player.car'), s('binary_sensor.car_door', { device_class: 'door' }), s('device_tracker.car')], ['media_player.car', 'binary_sensor.car_door', 'device_tracker.car'].map((e) => on(e, 'car')))).toEqual([]);
   });
+  test('a car gets its set, and a phone does not', () => {
+    const car = [s('sensor.x_battery', { device_class: 'battery' }), s('sensor.x_odometer'), s('binary_sensor.x_doors'), s('climate.x'), s('number.x_charge_limit'), s('device_tracker.x')], phone = [s('sensor.p_battery', { device_class: 'battery' }), s('device_tracker.p')];
+    expect(types([...car, ...phone], [...car.map((x) => on(x.entity_id, 'c')), ...phone.map((x) => on(x.entity_id, 'p'))])).toEqual(['car-card', 'car-body-card', 'car-charge-card', 'car-climate-card']);
+  });
+  test('a car with several batteries and one sensor per door', () => {
+    const car = [s('sensor.x_12v_battery', { device_class: 'battery' }), s('sensor.x_usable_battery', { device_class: 'battery' }), s('sensor.x_battery_level', { device_class: 'battery' }), s('sensor.x_odometer'), s('sensor.x_shift_state', { state: 'unknown' }), s('sensor.x_state', { options: ['online', 'asleep'] }), s('binary_sensor.x_front_left_door'), s('binary_sensor.x_rear_right_door'), s('device_tracker.x')];
+    const cards = suggest(car, car.map((x) => on(x.entity_id, 'c'))).map((x) => x.config);
+    expect(cards.map((x) => x.type)).toEqual(['custom:living-car-card', 'custom:living-car-body-card']);
+    expect(cards[0]).toMatchObject({ entity: 'sensor.x_battery_level', status_entity: 'sensor.x_state' });
+    expect(cards[1].doors).toEqual(['binary_sensor.x_front_left_door', 'binary_sensor.x_rear_right_door']);
+    expect(cards[1].doors_entity).toBe(undefined);
+  });
   test('all batteries share one card', () => expect(suggest(['a', 'b'].map((x) => s(`sensor.${x}`, { device_class: 'battery', unit_of_measurement: '%' })))[0].config.entities).toHaveLength(2));
 });

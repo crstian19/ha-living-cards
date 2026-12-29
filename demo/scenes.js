@@ -59,6 +59,16 @@ const print = (id, status, progress) => {
     states: { [s('status')]: st(status), [s('progress')]: st(hot ? progress : 'unknown'), [s('left')]: st(47, { unit_of_measurement: 'min' }), [s('nozzle')]: st(hot ? 218 : 22, deg), [s('bed')]: st(hot ? 60 : 21, deg), [s('layer')]: st(124), [s('layers')]: st(200), [s('file')]: st('little_boat.gcode') }, history: ['idle', 'printing', ...(hot ? [[78, 0]] : []), [16 * 60, 12 * 60]],
   };
 };
+const WEEK = [[10000, 71], [9100, 58], [7700, 41], [7300, 80], [5600, 69], [4300, 52], [2900, 38], [2400, 80], [900, 66], [300, 64]];
+const car = (id, status, soc, more = {}) => {
+  const s = (x) => `sensor.${id}_${x}`, km = { unit_of_measurement: 'km' };
+  return {
+    type: 'car', config: { entity: s('battery'), name: 'Electric car', range_entity: s('range'), status_entity: s('status'), since_entity: s('since'), location_entity: s('place'), limit_entity: s('limit'), power_entity: s('power'), time_entity: s('left'), speed_entity: s('speed'), odometer_entity: s('km'), version_entity: s('version'), update_entity: `binary_sensor.${id}_update` },
+    states: { [s('battery')]: st(soc), [s('range')]: st(soc * 5.4, km), [s('status')]: st(status), [s('since')]: st(ago(26 * HOUR)), [s('place')]: st('Home'), [s('limit')]: st(80), [s('power')]: st(0, { unit_of_measurement: 'kW' }), [s('left')]: st(0), [s('speed')]: st(0, { unit_of_measurement: 'km/h' }), [s('km')]: st(18240, km), [s('version')]: st('2026.20.4'), [`binary_sensor.${id}_update`]: st('off'), ...more },
+    values: { [s('battery')]: WEEK, [s('km')]: [[10000, 17902], [4000, 18090], [300, 18240]] },
+  };
+};
+const act = (name, icon, action, entity) => ({ name, icon, action, entity });
 const PHOTO = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><radialGradient id="g" cx=".35" cy=".25"><stop stop-color="#dcedc8"/><stop offset="1" stop-color="#33691e"/></radialGradient><path d="M0 0h64v64H0z" fill="url(#g)"/><g fill="none" stroke-width="5" stroke-linecap="round">${BLADES}</g></svg>`)}`;
 
 export const SCENES = {
@@ -89,6 +99,30 @@ export const SCENES = {
   plant_watered: plant('fern', 'Fern', { soil: 56, light: 12, food: 1100, wateredDays: 0.03, picture: PHOTO }),
   vacuum: robot('vacuum', 'docked', 100),
   vacuum_cleaning: robot('vacuum_cleaning', 'cleaning', 71),
+  car: car('car', 'online', 64),
+  car_charging: car('car_charging', 'charging', 47, { 'sensor.car_charging_power': st(7.2, { unit_of_measurement: 'kW' }), 'sensor.car_charging_left': st(2.6) }),
+  car_away: car('car_away', 'offline', 31),
+  car_plain: {
+    type: 'car', config: { entity: 'sensor.ev3_battery', name: 'Family car', range_entity: 'sensor.ev3_range', updated_entity: 'sensor.ev3_read', driving_entity: 'binary_sensor.ev3_engine', location_entity: 'device_tracker.ev3', odometer_entity: 'sensor.ev3_km', limit_entity: 'number.ev3_limit', extra: [{ entity: 'sensor.ev3_12v', name: '12 V battery' }, { entity: 'sensor.ev3_use', name: 'Average use' }] },
+    states: { 'sensor.ev3_battery': st(66), 'sensor.ev3_range': st(295, { unit_of_measurement: 'km' }), 'sensor.ev3_read': st(ago(90 * MIN)), 'binary_sensor.ev3_engine': st('off'), 'device_tracker.ev3': st('not_home'), 'sensor.ev3_km': st(2454.4, { unit_of_measurement: 'km' }), 'number.ev3_limit': st(80), 'sensor.ev3_12v': st(80, { unit_of_measurement: '%' }), 'sensor.ev3_use': st(15.2, { unit_of_measurement: 'kWh/100km' }) },
+    values: { 'sensor.ev3_battery': WEEK, 'sensor.ev3_km': [[10000, 2210], [300, 2454]] },
+  },
+  car_climate_plain: {
+    type: 'car-climate', config: { entity: 'climate.ev3', updated_entity: 'sensor.ev3_read2', settings: [{ entity: 'sensor.ev3_left', name: 'Left seat' }, { entity: 'binary_sensor.ev3_wheel', name: 'Wheel' }] },
+    states: { 'climate.ev3': st('off', { temperature: 21, min_temp: 14, max_temp: 30, hvac_modes: ['off', 'auto'] }), 'sensor.ev3_read2': st(ago(90 * MIN)), 'sensor.ev3_left': st('Off'), 'binary_sensor.ev3_wheel': st('on') },
+  },
+  car_body: {
+    type: 'car-body', config: { tyres: ['fl', 'fr', 'rl', 'rr'].map((x) => `sensor.tyre_${x}`), doors: ['binary_sensor.door_fl', 'binary_sensor.door_fr'], windows_entity: 'binary_sensor.car_windows', trunk_entity: 'binary_sensor.car_trunk', frunk_entity: 'binary_sensor.car_frunk', lock_entity: 'binary_sensor.car_lock', sentry_entity: 'switch.car_guard', actions: [act('Lock', 'mdi:lock', 'lock.lock', 'lock.car'), act('Unlock', 'mdi:lock-open-variant', 'lock.unlock', 'lock.car'), act('Guard', 'mdi:cctv', 'switch.toggle', 'switch.car_guard'), act('Open boot', 'mdi:car-back', 'cover.open_cover', 'cover.car_trunk'), act('Lights', 'mdi:car-light-high', 'button.press', 'button.car_lights'), act('Horn', 'mdi:bugle', 'button.press', 'button.car_horn')] },
+    states: { 'sensor.tyre_fl': st(2.9, { unit_of_measurement: 'bar' }), 'sensor.tyre_fr': st(2.88, { unit_of_measurement: 'bar' }), 'sensor.tyre_rl': st(2.31, { unit_of_measurement: 'bar' }), 'sensor.tyre_rr': st(2.91, { unit_of_measurement: 'bar' }), 'binary_sensor.door_fl': st('on'), 'binary_sensor.door_fr': st('off'), 'binary_sensor.car_windows': st('off'), 'binary_sensor.car_trunk': st('on'), 'binary_sensor.car_frunk': st('off'), 'binary_sensor.car_lock': st('on', { device_class: 'lock' }), 'switch.car_guard': st('on'), 'lock.car': st('unlocked'), 'cover.car_trunk': st('open'), 'button.car_lights': st('unknown'), 'button.car_horn': st('unknown') },
+  },
+  car_charge: {
+    type: 'car-charge', config: { battery_entity: 'sensor.ev_battery', charging_entity: 'sensor.ev_charging', power_entity: 'sensor.ev_power', time_entity: 'sensor.ev_left', limit_entity: 'number.ev_limit', current_entity: 'number.ev_current', schedule_entity: 'input_boolean.ev_night', schedule_name: 'Only at night', schedule_hint: '00:00 – 08:00', meters: [{ entity: 'sensor.ev_night', name: 'Night', price: 0.09 }, { entity: 'sensor.ev_day', name: 'Day', price: 0.17 }], actions: [act('Start', 'mdi:play', 'switch.turn_on', 'switch.ev_charge'), act('Stop', 'mdi:stop', 'switch.turn_off', 'switch.ev_charge'), act('Open port', 'mdi:ev-plug-type2', 'cover.open_cover', 'cover.ev_port')] },
+    states: { 'sensor.ev_battery': st(47), 'sensor.ev_charging': st('charging'), 'sensor.ev_power': st(7.2, { unit_of_measurement: 'kW' }), 'sensor.ev_left': st(2.6), 'number.ev_limit': st(80, { min: 50, max: 100, unit_of_measurement: '%' }), 'number.ev_current': st(16, { min: 0, max: 32, unit_of_measurement: 'A' }), 'input_boolean.ev_night': st('on'), 'sensor.ev_night': st(212), 'sensor.ev_day': st(61), 'switch.ev_charge': st('on'), 'cover.ev_port': st('open') },
+  },
+  car_climate: {
+    type: 'car-climate', config: { entity: 'climate.car', outside_entity: 'sensor.car_outside', settings: [{ entity: 'select.car_left', name: 'Left seat' }, { entity: 'select.car_right', name: 'Right seat' }, { entity: 'select.car_wheel', name: 'Wheel' }], actions: [act('Defrost', 'mdi:car-defrost-front', 'switch.toggle', 'switch.car_defrost')] },
+    states: { 'climate.car': st('heat_cool', { current_temperature: 12.5, temperature: 21, min_temp: 15, max_temp: 28, hvac_modes: ['heat_cool', 'off'] }), 'sensor.car_outside': st(6), 'select.car_left': st('high', { options: ['off', 'low', 'medium', 'high'] }), 'select.car_right': st('off', { options: ['off', 'low', 'medium', 'high'] }), 'select.car_wheel': st('low', { options: ['off', 'low', 'high'] }), 'switch.car_defrost': st('on') },
+  },
   projector: { type: 'media', config: { entity: 'media_player.projector', name: 'Projector', kind: 'projector' }, states: { 'media_player.projector': st('playing', { app_name: 'Movies', media_title: 'The Paper Lighthouse', volume_level: 0.45, supported_features: 1 | 4 | 16 | 32 | 128 | 256 | 16384 }, 70 * MIN) }, history: ['unavailable', 'playing', [70, 0], [22 * 60, 20 * 60]] },
   projector_off: { type: 'media', config: { entity: 'media_player.projector_off', name: 'Projector', kind: 'projector' }, states: { 'media_player.projector_off': st('unavailable') }, history: ['unavailable', 'playing', [22 * 60, 20 * 60]] },
   music: { type: 'media', config: { entity: 'media_player.music', name: 'Music', kind: 'music' }, states: { 'media_player.music': st('playing', { media_title: 'Morning Tide', media_artist: 'The Paper Boats', source: 'Kitchen speaker', volume_level: 0.3, entity_picture: COVER, supported_features: 1 | 4 | 16 | 32 | 16384 }, 25 * MIN) }, history: ['idle', 'playing', [25, 0], [8 * 60, 6.5 * 60]] },
@@ -104,7 +138,7 @@ export const SCENES = {
 };
 
 // Groups shown by default: one entry per grid cell.
-export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['plant'], ['vacuum'], ['projector'], ['music'], ['printer'], ['door'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
+export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['plant'], ['vacuum'], ['projector'], ['music'], ['printer'], ['door'], ['car'], ['car_body'], ['car_charge'], ['car_climate'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
 
 const CONDITIONS = ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'partlycloudy'];
 export function forecast(type) {
