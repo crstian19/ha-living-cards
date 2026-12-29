@@ -34,6 +34,24 @@ Home Assistant dashboard cards that show what your home is doing. The drum fills
 
 Needs Home Assistant 2026.5 or newer.
 
+### With your AI agent
+
+The repository has a skill that teaches coding agents to do it for you: it looks at your devices, proposes the cards that fit, shows you pictures of your own dashboard before changing anything, and adapts the cards to your home.
+
+```bash
+npx skills add crstian19/ha-living-cards
+```
+
+Or give your agent the link to this repository. Then ask, for example:
+
+- *Install the living cards in my Home Assistant.*
+- *Make a card like the washing machine one for my dryer.*
+- *Here is a photo of my Nanoleaf panels, draw them like that.*
+
+It needs [Bun](https://bun.sh) and a [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile) of an administrator. While previewing, orders to your devices are blocked. The instructions are in [`skills/living-cards/SKILL.md`](skills/living-cards/SKILL.md).
+
+### By hand
+
 1. Copy [`dist/ha-living-cards.js`](dist/ha-living-cards.js) to `config/www/`.
 2. In **Settings → Dashboards → ⋮ → Resources**, add `/local/ha-living-cards.js?v=1` as a **JavaScript module**.
 3. Reload the browser. The cards appear in the card picker as *Living …*.

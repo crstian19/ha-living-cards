@@ -5,6 +5,7 @@
       "src/**/*.js",
       "demo/**/*.js",
       "scripts/**/*.js",
+      "skills/**/*.js",
       "test/**/*.js",
       "*.js",
       "*.json"

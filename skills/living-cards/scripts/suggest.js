@@ -1,0 +1,45 @@
+// Which cards fit the devices of a home. Works on plain data, so it is easy to test.
+const COVERS = ['blind', 'shade', 'shutter', 'curtain', 'awning', undefined, null];
+const KINDS = { temperature: 'temperature', humidity: 'humidity', carbon_dioxide: 'co2', pm25: 'pm25' };
+
+export function suggest(states, entities = [], devices = [], areas = []) {
+  const registry = new Map(entities.map((e) => [e.entity_id, e])), device = new Map(devices.map((d) => [d.id, d])), area = new Map(areas.map((a) => [a.area_id, a.name]));
+  const usable = states.filter((s) => { const e = registry.get(s.entity_id); return !e?.hidden_by && !e?.disabled_by; });
+  const domain = (s) => s.entity_id.split('.')[0], cls = (s) => s.attributes.device_class;
+  const dev = (s) => registry.get(s.entity_id)?.device_id;
+  const siblings = (s) => (dev(s) ? usable.filter((x) => dev(x) === dev(s)) : []);
+  const sibling = (s, test) => siblings(s).find(test)?.entity_id;
+  const deviceName = (s) => { const d = device.get(dev(s)); return d?.name_by_user || d?.name; };
+  const name = (s) => s.attributes.friendly_name || s.entity_id;
+  const where = (s) => area.get(registry.get(s.entity_id)?.area_id || device.get(dev(s))?.area_id) || null;
+  const sensor = (s, c) => domain(s) === 'sensor' && cls(s) === c;
+  // Cars have covers, climate and presence too, but they are not rooms.
+  const inCar = (s) => siblings(s).some((x) => domain(x) === 'device_tracker');
+  const out = [];
+  const add = (s, type, config, note) => {
+    const clean = Object.fromEntries(Object.entries(config).filter(([, v]) => v !== undefined));
+    out.push({ area: where(s), state: s.state, ...(note ? { note } : {}), config: { type: `custom:living-${type}`, ...clean } });
+  };
+
+  for (const s of usable) {
+    const d = domain(s), a = s.attributes;
+    if (sensor(s, 'power')) {
+      const meters = siblings(s).filter((x) => sensor(x, 'energy') && ['total', 'total_increasing'].includes(x.attributes.state_class));
+      if (meters.length && a.state_class) add(s, 'appliance-card', { name: deviceName(s) || name(s), power_entity: s.entity_id, energy_entity: meters[0].entity_id }, meters.length > 1 ? `pick the energy sensor that never goes back to zero: ${meters.map((m) => m.entity_id).join(', ')}` : 'ask what is plugged in');
+    } else if (d === 'climate' && !inCar(s)) add(s, 'heating-card', { entity: s.entity_id, name: name(s) });
+    else if (d === 'cover' && a.current_position !== undefined && !inCar(s) && !/window|door|gate|garage/.test(s.entity_id)) {
+      const height = sibling(s, (x) => domain(x) === 'sensor' && ['cm', 'mm', 'm', 'in'].includes(x.attributes.unit_of_measurement));
+      if (height) add(s, 'standing-desk-card', { entity: s.entity_id, height_entity: height, name: name(s) }, 'only if it is a desk; min_height and max_height must be measured, height in cm');
+      else if (COVERS.includes(cls(s))) add(s, 'blind-card', { entity: s.entity_id, name: name(s) });
+    } else if (d === 'fan' && a.preset_modes?.length && sibling(s, (x) => sensor(x, 'pm25'))) {
+      add(s, 'purifier-card', { entity: s.entity_id, name: name(s), pm_entity: sibling(s, (x) => sensor(x, 'pm25')), rpm_entity: sibling(s, (x) => domain(x) === 'sensor' && x.attributes.unit_of_measurement === 'rpm'), filter_entity: sibling(s, (x) => /filter/.test(x.entity_id) && x.attributes.unit_of_measurement === '%') }, `presets: ${a.preset_modes.join(', ')}`);
+    } else if (d === 'weather') add(s, 'forecast-card', { entity: s.entity_id });
+    else if (d === 'light' && registry.get(s.entity_id)?.platform === 'nanoleaf') add(s, 'nanoleaf-card', { entity: s.entity_id, name: name(s) }, 'ask for a photo of the wall to write the layout');
+    else if (d === 'humidifier' && cls(s) === 'dehumidifier') add(s, 'dehumidifier-orb', { entity: s.entity_id, power_entity: sibling(s, (x) => sensor(x, 'power')), tank_entity: sibling(s, (x) => domain(x) === 'binary_sensor' && /tank|bucket|full/.test(x.entity_id)) }, 'only the circle: it goes inside another card');
+    else if (d === 'binary_sensor' && ['occupancy', 'motion', 'presence'].includes(cls(s)) && !inCar(s)) add(s, 'presence-card', { entity: s.entity_id, lux_entity: sibling(s, (x) => sensor(x, 'illuminance')), name: name(s) });
+    else if (d === 'sensor' && KINDS[cls(s)] && a.state_class) add(s, 'metric-card', { entity: s.entity_id, kind: KINDS[cls(s)], name: name(s) });
+  }
+  const batteries = usable.filter((s) => sensor(s, 'battery') && s.attributes.unit_of_measurement === '%');
+  if (batteries.length) out.push({ area: null, state: `${batteries.length} batteries`, config: { type: 'custom:living-battery-card', entities: batteries.map((s) => ({ entity: s.entity_id, name: deviceName(s) || name(s) })) } });
+  return out;
+}
