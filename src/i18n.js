@@ -16,6 +16,8 @@ export const STRINGS = {
     presence: 'Presence', occupied: 'Occupied', empty: 'Empty', occupied_for: 'occupied', light: 'Light',
     brightness: 'Brightness', external: 'External control', solid: 'Solid color', warm_white: 'Warm white', cool_white: 'Cool white', red: 'Red', green: 'Green', blue: 'Blue', purple: 'Purple',
     desk: 'Desk', standing: 'Standing', sitting: 'Sitting', standing_today: 'Standing today', sitting_today: 'Sitting today',
+    plant: 'Plant', plant_ok: 'Doing well', plant_check: 'Needs attention', plant_moisture_low: 'Thirsty', plant_moisture_high: 'Too much water', plant_temperature_low: 'Too cold', plant_temperature_high: 'Too hot', plant_light_low: 'Too little light', plant_light_high: 'Too much light', plant_food_low: 'Low nutrients', plant_food_high: 'Too much fertilizer', plant_air_low: 'Dry air', plant_air_high: 'Humid air',
+    soil_moisture: 'Soil moisture', last_days: 'Last {n} days', ideal: 'ideal {min}–{max} %', fertilizer: 'Nutrients', watering: 'Watered', yesterday: 'Yesterday', days_ago: '{n} days ago', next_time: 'next: {day}', of_minimum: 'of the minimum', of_maximum: 'of the maximum',
   },
   es: {
     offline: 'Sin conexión', on: 'Encendido', off: 'Apagado', toggle: 'Encender o apagar', since: 'desde {time}', since_when: 'Desde {time}', no_data: 'Sin datos',
@@ -32,6 +34,8 @@ export const STRINGS = {
     presence: 'Presencia', occupied: 'Hay alguien', empty: 'Vacío', occupied_for: 'con gente', light: 'Luz',
     brightness: 'Brillo', external: 'Modo externo', solid: 'Color fijo', warm_white: 'Cálido', cool_white: 'Frío', red: 'Rojo', green: 'Verde', blue: 'Azul', purple: 'Morado',
     desk: 'Mesa', standing: 'De pie', sitting: 'Sentado', standing_today: 'De pie hoy', sitting_today: 'Sentado hoy',
+    plant: 'Planta', plant_ok: 'Está bien', plant_check: 'Necesita atención', plant_moisture_low: 'Tiene sed', plant_moisture_high: 'Demasiada agua', plant_temperature_low: 'Pasa frío', plant_temperature_high: 'Pasa calor', plant_light_low: 'Poca luz', plant_light_high: 'Demasiada luz', plant_food_low: 'Poco abono', plant_food_high: 'Demasiado abono', plant_air_low: 'Aire seco', plant_air_high: 'Aire húmedo',
+    soil_moisture: 'Humedad de la tierra', last_days: 'Últimos {n} días', ideal: 'ideal {min}–{max} %', fertilizer: 'Abono', watering: 'Riego', yesterday: 'Ayer', days_ago: 'Hace {n} días', next_time: 'próximo: {day}', of_minimum: 'del mínimo', of_maximum: 'del máximo',
   },
 };
 
@@ -52,7 +56,7 @@ export function translator(key, currency = 'EUR') {
     if (ts >= midnight.getTime()) return short ? hm(ts) : t('today_at', { time: hm(ts) });
     midnight.setDate(midnight.getDate() - 1);
     if (ts >= midnight.getTime()) return t('yesterday_at', { time: hm(ts) });
-    return `${new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}, ${hm(ts)}`;
+    return `${date(ts)}, ${hm(ts)}`;
   };
   const day = (iso, now = Date.now()) => {
     const d = new Date(iso), next = new Date(now); next.setDate(next.getDate() + 1);
@@ -61,6 +65,7 @@ export function translator(key, currency = 'EUR') {
     const n = d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '');
     return n[0].toUpperCase() + n.slice(1);
   };
+  const date = (ts) => new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
   const money = (n, code) => n.toLocaleString(locale, { style: 'currency', currency: code || currency });
   // Last 24 h as a bar. `verb` is null while the history is still loading.
   const strip = (cycles, now, verb) => {
@@ -75,5 +80,5 @@ export function translator(key, currency = 'EUR') {
     }
     return `<div class="top"><span>${t('last_24h')}</span><span>${verb === null ? '' : ms ? `${verb} ${dur(ms)}` : t('unused')}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
   };
-  return { key, t, nf, hm, dur, when, day, money, strip };
+  return { key, t, nf, hm, dur, when, day, date, money, strip };
 }

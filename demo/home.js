@@ -29,6 +29,7 @@ for (const [id, s] of Object.entries(states)) s.entity_id = id;
 
 function statistics({ statistic_ids: [id], period }) {
   const now = Date.now(), scene = all.find((s) => s.states[id]);
+  if (scene.soil) return scene.soil;
   if (period === '5minute') return (scene.cycles || []).toReversed().flatMap(([from, to]) => Array.from({ length: Math.ceil((from - to) / 5) }, (_, i) => ({ start: now - from * MIN + i * 5 * MIN, max: 500 })));
   if (scene.curve) return scene.curve.flatMap((v, i, c) => [0, 1, 2].map((k) => ({ mean: v + (((c[i + 1] ?? v) - v) * k) / 3 })));
   const daily = scene.config.always_on ? 0.003 : 0.05, hours = Math.ceil((now - new Date(new Date(now).setDate(1)).setHours(0, 0, 0, 0)) / HOUR);
@@ -49,7 +50,7 @@ const patch = (id, state, attributes = {}) => {
 function hass() {
   return {
     states, language: query.get('lang') || 'en', config: { currency: 'EUR' },
-    async callWS(m) { return m.type.startsWith('recorder/') ? { [m.statistic_ids[0]]: statistics(m) } : { [m.entity_ids[0]]: history(m.entity_ids[0]) }; },
+    async callWS(m) { return m.type === 'plant/get_info' ? { result: all.find((s) => s.states[m.entity_id]).info } : m.type.startsWith('recorder/') ? { [m.statistic_ids[0]]: statistics(m) } : { [m.entity_ids[0]]: history(m.entity_ids[0]) }; },
     connection: { async subscribeMessage(cb, m) { setTimeout(() => cb({ forecast: forecast(m.forecast_type) })); return () => {}; } },
     // Enough of the services to make the demo react.
     callService(domain, service, data, { entity_id: id }) {

@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
 const PORT = '4174', URL = `http://127.0.0.1:${PORT}`, NOW = new Date(Date.UTC(2026, 5, 17, 15, 40));
-const HOME = 'washer,heating,temperature.humidity,panels,desk,air_fryer,blind,presence,purifier,forecast,co2.pm25,batteries';
+const HOME = 'washer,heating,temperature.humidity,panels,desk,air_fryer,blind,presence,co2.pm25,purifier,forecast,plant,batteries';
 // [file, scenes, width, columns]
 const SHOTS = [
   ['appliance', 'washer,air_fryer,washer_done', 1130, 3], ['heating', 'heating', 390, 1], ['blind', 'blind,blind_low', 760, 2],
   ['purifier', 'purifier', 390, 1], ['metric', 'temperature.humidity,co2.pm25', 760, 2], ['presence', 'presence', 390, 1],
-  ['battery', 'batteries', 390, 1], ['forecast', 'forecast', 390, 1], ['nanoleaf', 'panels,panels_sundown,panels_off', 1130, 3],
+  ['battery', 'batteries', 390, 1], ['forecast', 'forecast', 390, 1], ['plant', 'plant,plant_dry,plant_watered', 1130, 3], ['nanoleaf', 'panels,panels_sundown,panels_off', 1130, 3],
   ['standing-desk', 'desk,desk_sitting', 760, 2], ['dehumidifier-orb', 'orb_dry.orb_clothes.orb_idle.orb_full', 460, 1],
 ];
 const tmp = mkdtempSync(join(tmpdir(), 'living-cards-'));

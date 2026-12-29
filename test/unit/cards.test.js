@@ -8,6 +8,7 @@ import { isNight, upcoming } from '../../src/cards/forecast.js';
 import { stepTarget } from '../../src/cards/heating.js';
 import { METRICS, sparkline } from '../../src/cards/metric.js';
 import { DEFAULT_LAYOUT, paletteOf, panelShapes } from '../../src/cards/nanoleaf.js';
+import { daysAgo, problemsOf, soilPath } from '../../src/cards/plant.js';
 import { activeChip, spinOf } from '../../src/cards/purifier.js';
 import { deskPosition } from '../../src/cards/standing-desk.js';
 import { clip, findCycles, periodsOf } from '../../src/history.js';
@@ -143,4 +144,27 @@ test('a page scroll that starts on a slider is not a slider gesture', () => {
     expect([touchIntent(0, -d, false), touchIntent(d / 2, d, false), touchIntent(-d, d / 3, false), touchIntent(d, 0, true)]).toEqual([false, false, true, false]);
   }
   expect(touchIntent(2, 3, false)).toBe(true);
+});
+
+describe('plant', () => {
+  const problem = (...x) => ({ problems: x.map(([sensor_type, status]) => ({ sensor_type, status })) });
+  test('water comes first, and both readings of light are one problem', () => {
+    expect(Object.entries(problemsOf(problem(['conductivity', 'Low'], ['illuminance', 'Low'], ['dli', 'Low'], ['moisture', 'High'])))).toEqual([['moisture', 'high'], ['light', 'low'], ['food', 'low']]);
+  });
+  test('the list of problems wins over the status, which is low every night', () => {
+    expect(problemsOf({ ...problem(['conductivity', 'Low']), illuminance_status: 'Low', dli_status: 'Low' })).toEqual({ food: 'low' });
+  });
+  test('without the list the statuses count, except the light of this moment', () => {
+    expect(problemsOf({ moisture_status: 'Low', illuminance_status: 'Low', temperature_status: 'ok', dli_status: null })).toEqual({ moisture: 'low' });
+    expect(problemsOf({})).toEqual({});
+  });
+  test('the line is placed by time and skips what is missing', () => {
+    expect(soilPath([{ start: -5, mean: 9 }, { start: 0, mean: 0 }, { start: 5, mean: null }, { start: 10, mean: 50 }, { start: 20, mean: 300 }], 0, 20, 100, 200, 40)).toBe('M0,40L100,20L200,0');
+  });
+  test('days are counted by the calendar, not by 24 hours', () => {
+    const at = (...x) => new Date(2026, ...x).getTime();
+    expect(daysAgo(at(11, 28, 23), at(11, 29, 1))).toBe(1);
+    expect(daysAgo(at(11, 29, 0, 5), at(11, 29, 23))).toBe(0);
+    expect(daysAgo(at(2, 28, 12), at(2, 30, 12))).toBe(2); // the clocks change in between
+  });
 });

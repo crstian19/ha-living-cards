@@ -22,6 +22,22 @@ const orb = (id, power, extra = {}) => ({
   states: { [`humidifier.${id}`]: st('on', { current_humidity: 62 }), [`sensor.${id}_power`]: st(power), [`binary_sensor.${id}_tank`]: st(extra.tank || 'off'), [`input_boolean.${id}_clothes`]: st(extra.clothes || 'off') },
 });
 
+// Soil moisture falls day after day until somebody waters the plant.
+const plant = (id, name, { soil, light, food, wateredDays, problems = [], lux = 5200, shape, next }) => {
+  const s = (key) => `sensor.${id}_${key}`, water = `event.${id}_watered`, last = Date.now() - wateredDays * 24 * HOUR;
+  const at = (days) => (days <= wateredDays ? soil + ((58 - soil) * days) / wateredDays : Math.min(58, 19 + (days - wateredDays) * 3.2));
+  return {
+    type: 'plant', config: { entity: `plant.${id}`, ...(shape ? { shape } : {}) },
+    states: {
+      [`plant.${id}`]: st(problems.length ? 'problem' : 'ok', { friendly_name: name, problems: problems.map(([sensor_type, status]) => ({ sensor_type, status })) }),
+      [s('soil')]: st(soil), [s('lux')]: st(lux), [s('dli')]: st(light), [s('food')]: st(food), [water]: st(new Date(last).toISOString()),
+      [s('next')]: st(new Date(Date.now() + (next ?? 3) * 24 * HOUR).toISOString(), { confident: next !== undefined }),
+    },
+    info: { moisture: { min: 15, max: 60, sensor: s('soil') }, illuminance: { min: 3500, max: 50000, sensor: s('lux') }, dli_24h: { min: '10.8', max: '23.4', sensor: s('dli') }, conductivity: { min: 350, max: 2000, sensor: s('food') }, care: { events: { water }, next_watering: s('next') } },
+    soil: Array.from({ length: 14 * 24 }, (_, i) => ({ start: Date.now() - (14 * 24 - i) * HOUR, mean: at(14 - i / 24) })),
+  };
+};
+
 export const SCENES = {
   washer: washer('washer', 420, 48 * MIN),
   washer_heat: washer('washer_heat', 1850, 14 * MIN),
@@ -45,6 +61,9 @@ export const SCENES = {
   panels_default: panels('panels_default', 'on', { effect: 'Ocean', brightness: 255 }, null),
   desk: desk('desk', 113),
   desk_sitting: desk('desk_sitting', 72.5),
+  plant: plant('monstera', 'Monstera', { soil: 38, light: 14.2, food: 820, wateredDays: 4, next: 1 }),
+  plant_dry: plant('juniper', 'Juniper', { soil: 11, light: 4.1, food: 290, wateredDays: 12, problems: [['conductivity', 'Low'], ['dli', 'Low'], ['moisture', 'Low']], lux: 600, shape: 'bonsai' }),
+  plant_watered: plant('fern', 'Fern', { soil: 56, light: 12, food: 1100, wateredDays: 0.03 }),
   orb_dry: orb('dry', 310),
   orb_clothes: orb('clothes', 310, { clothes: 'on' }),
   orb_idle: orb('idle', 40),
@@ -52,7 +71,7 @@ export const SCENES = {
 };
 
 // Groups shown by default: one entry per grid cell.
-export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
+export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['plant'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
 
 const CONDITIONS = ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'partlycloudy'];
 export function forecast(type) {
