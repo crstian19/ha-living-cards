@@ -1,4 +1,4 @@
-console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
+console.info('Living Cards 0.2.0'); // x-releaser-pleaser-version
 (() => {
 
   // src/history.js
