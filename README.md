@@ -50,6 +50,12 @@ Or give your agent the link to this repository. Then ask, for example:
 
 It needs [Bun](https://bun.sh) and a [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile) of an administrator. While previewing, orders to your devices are blocked. The instructions are in [`skills/living-cards/SKILL.md`](skills/living-cards/SKILL.md).
 
+### With HACS
+
+1. In HACS, open **⋮ → Custom repositories**.
+2. Add `https://github.com/crstian19/ha-living-cards` with the type **Dashboard**.
+3. Search for *Living Cards*, download it and reload the browser.
+
 ### By hand
 
 1. Copy [`dist/ha-living-cards.js`](dist/ha-living-cards.js) to `config/www/`.
@@ -57,8 +63,6 @@ It needs [Bun](https://bun.sh) and a [long-lived access token](https://www.home-
 3. Reload the browser. The cards appear in the card picker as *Living …*.
 
 After an update, raise the number after `?v=` so phones do not keep the old file.
-
-The repository already has the layout HACS expects, but HACS cannot install from a private repository.
 
 ## Options for every card
 
@@ -342,3 +346,7 @@ To add a language, copy the `en` block in [`src/i18n.js`](src/i18n.js). A test c
 ## Credits
 
 The look was inspired by [HA Animated Cards](https://github.com/Anashost/HA-Animated-cards) by Anashost. The code here was written from scratch. Icons are from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+
+## License
+
+[MIT](LICENSE)
