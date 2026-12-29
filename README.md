@@ -36,19 +36,60 @@ Needs Home Assistant 2026.5 or newer.
 
 ### With your AI agent
 
-The repository has a skill that teaches coding agents to do it for you: it looks at your devices, proposes the cards that fit, shows you pictures of your own dashboard before changing anything, and adapts the cards to your home.
+This repository has a skill: instructions and tools that teach a coding agent to install the cards for you and adapt them to your home. It works with any agent that supports skills.
+
+**You need**
+
+- [Bun](https://bun.sh) and Git on your computer, and Chrome or Chromium for the previews.
+- A [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile) of an administrator: in Home Assistant, your profile → **Security** → **Long-lived access tokens**.
+
+**1. Install the skill**
 
 ```bash
-npx skills add crstian19/ha-living-cards
+npx skills add crstian19/ha-living-cards -g
 ```
 
-Or give your agent the link to this repository. Then ask, for example:
+`-g` installs it for all your projects. Without Node.js, use `bunx` instead of `npx`. If your agent was already open, start a new session.
+
+You can also skip this step and give your agent this link: `https://github.com/crstian19/ha-living-cards/blob/main/skills/living-cards/SKILL.md`
+
+**2. Save the address and the token**
+
+Write them yourself in `~/.living-cards/env`, not in the chat:
+
+```bash
+mkdir -p ~/.living-cards && touch ~/.living-cards/env && chmod 600 ~/.living-cards/env
+```
+
+```ini
+HASS_SERVER=http://homeassistant.local:8123
+HASS_TOKEN=your-token
+```
+
+**3. Ask for what you want**
 
 - *Install the living cards in my Home Assistant.*
 - *Make a card like the washing machine one for my dryer.*
 - *Here is a photo of my Nanoleaf panels, draw them like that.*
+- *Translate the cards to German.*
+- *Undo the last change.*
 
-It needs [Bun](https://bun.sh) and a [long-lived access token](https://www.home-assistant.io/docs/authentication/#your-account-profile) of an administrator. While previewing, orders to your devices are blocked. The instructions are in [`skills/living-cards/SKILL.md`](skills/living-cards/SKILL.md).
+The agent looks at your devices, proposes the cards that fit and shows you pictures of your own dashboard with them. It should ask you before it saves anything. The preview tool blocks orders to your devices, and every dashboard that gets replaced has a backup first.
+
+**Update or remove the skill**
+
+```bash
+npx skills update living-cards -g
+npx skills remove living-cards -g
+```
+
+This changes the skill only. To update or remove the cards, ask your agent before you remove the skill.
+
+### With HACS
+
+1. In HACS, open **⋮ → Custom repositories**.
+2. Add `https://github.com/crstian19/ha-living-cards` with the type **Dashboard**.
+3. Search for *Living Cards*, download it and reload the browser.
 
 ### By hand
 
@@ -57,8 +98,6 @@ It needs [Bun](https://bun.sh) and a [long-lived access token](https://www.home-
 3. Reload the browser. The cards appear in the card picker as *Living …*.
 
 After an update, raise the number after `?v=` so phones do not keep the old file.
-
-The repository already has the layout HACS expects, but HACS cannot install from a private repository.
 
 ## Options for every card
 
@@ -342,3 +381,7 @@ To add a language, copy the `en` block in [`src/i18n.js`](src/i18n.js). A test c
 ## Credits
 
 The look was inspired by [HA Animated Cards](https://github.com/Anashost/HA-Animated-cards) by Anashost. The code here was written from scratch. Icons are from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+
+## License
+
+[MIT](LICENSE)
