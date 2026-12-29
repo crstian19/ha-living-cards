@@ -20,7 +20,7 @@ export function chargeSums(meters, days, midnight, month) {
 }
 
 const KWH = { Wh: 0.001, kWh: 1, MWh: 1000 };
-const SLIDERS = [['limit', 'charge_limit', '%'], ['current', 'charge_current', 'A']];
+const SLIDERS = [['limit', 'charge_limit', '%'], ['fast_limit', 'fast_charge_limit', '%'], ['current', 'charge_current', 'A']];
 const CHARGE_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .state{font-size:1.7em;font-weight:700;line-height:1.3} .main>div:first-child{min-width:0}
   .sl{margin-bottom:8px} .sl p{display:flex;justify-content:space-between;align-items:center;margin:0;font-size:12px;min-height:30px} .sl p b{font-size:14px} .sl .apply{height:30px;padding:0 12px;border-radius:10px;font-size:12.5px;background:rgb(230,120,0);color:#fff} [hidden]{display:none!important}
@@ -35,7 +35,7 @@ export class CarChargeCard extends LivingCard {
     if (config.meters !== undefined && (!Array.isArray(config.meters) || config.meters.some((m) => !m.entity || !m.name))) throw new Error('every meter needs entity and name');
     return { meters: [], ...config, actions: checkActions(config.actions ?? []) };
   }
-  watched() { const c = this._config; return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.current_entity, c.current_sensor, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean); }
+  watched() { const c = this._config; return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.fast_limit_entity, c.fast_limit_sensor, c.current_entity, c.current_sensor, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean); }
   getCardSize() { return 7; }
   forget() { this._sums = undefined; this._new = {}; clearTimeout(this._wait); }
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._wait); this._new = {}; if (this.i) this.render(); }

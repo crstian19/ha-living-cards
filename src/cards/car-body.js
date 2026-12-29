@@ -1,6 +1,6 @@
 import { ACTION_STYLE, actionsHtml, bindActions, checkActions, renderActions } from '../actions.js';
 import { LivingCard, esc } from '../base.js';
-import { known, num, oldData } from '../car.js';
+import { known, num, oldData, readAt } from '../car.js';
 import { BUTTON_STYLE, STYLE } from '../styles.js';
 
 const SPOTS = ['tyre_fl', 'tyre_fr', 'tyre_rl', 'tyre_rr'], GROUPS = [['doors', 'mdi:car-door'], ['windows', 'mdi:car-windshield-outline'], ['trunk', 'mdi:car-back'], ['frunk', 'mdi:car']];
@@ -31,7 +31,7 @@ export class CarBodyCard extends LivingCard {
     checkActions(c.actions);
     return c;
   }
-  watched() { const c = this._config; return [...c.tyres, ...c.doors, ...c.windows, c.doors_entity, c.windows_entity, c.trunk_entity, c.frunk_entity, c.lock_entity, c.sentry_entity, c.status_entity, c.since_entity, ...c.actions.map((a) => a.entity)].filter(Boolean); }
+  watched() { const c = this._config; return [...c.tyres, ...c.doors, ...c.windows, c.doors_entity, c.windows_entity, c.trunk_entity, c.frunk_entity, c.lock_entity, c.sentry_entity, c.status_entity, c.since_entity, c.updated_entity, ...c.actions.map((a) => a.entity)].filter(Boolean); }
   getCardSize() { return 8; }
   build() {
     const c = this._config, root = this.shadowRoot, { t } = this.i;
@@ -50,9 +50,9 @@ export class CarBodyCard extends LivingCard {
     const groups = GROUPS.map(([key, icon]) => { const own = ids[key].filter(Boolean); return { key, icon, id: own.find((id) => known(S[id]) && !['off', 'closed'].includes(S[id].state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) }; }).filter((g) => g.has);
     const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x, i) => tyreState(x, c.tyre_range ?? tyreRange(S[c.tyres[i]]?.attributes.unit_of_measurement)));
     const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes('low') && 'tyre_low', tyres.includes('high') && 'tyre_high'].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
-    const word = (g) => (!g.now ? '–' : g.now.open ? (g.now.of > 1 && g.key === 'doors' && c.doors.length ? t('n_open', { n: g.now.open }) : t(`open_${g.key}`)) : t(`closed_${g.key}`));
+    const word = (g) => (!g.now ? '–' : g.now.open ? (c[g.key]?.length > 1 ? t('n_open', { n: g.now.open }) : t(`open_${g.key}`)) : t(`closed_${g.key}`));
     const v = {
-      pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ''}${issues.length > 2 ? ` +${issues.length - 2}` : ''}` : t(!seen || groups.some((g) => !g.now) ? 'no_data' : groups.length ? 'all_closed' : 'tyres_fine'), color: issues.length ? '240,140,0' : seen && groups.every((g) => g.now) ? '67,160,71' : '158,158,158', stamp: oldData(this),
+      pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ''}${issues.length > 2 ? ` +${issues.length - 2}` : ''}` : t(!seen || groups.some((g) => !g.now) ? 'no_data' : groups.length ? 'all_closed' : 'tyres_fine'), color: issues.length ? '240,140,0' : seen && groups.every((g) => g.now) ? '67,160,71' : '158,158,158', stamp: oldData(this) || readAt(this),
       parts: groups.map((g) => `<div class="part${g.now?.open ? ' open' : ''}" data-e="${esc(g.id)}"><ha-icon icon="${g.icon}"></ha-icon><div><span>${t(g.key)}</span><b>${word(g)}</b></div></div>`).join(''),
       tyres: values.map((x, i) => `<div class="p ${tyres[i]}" data-e="${esc(c.tyres[i])}"><b>${Number.isNaN(x) ? '–' : nf(x, x < 10 ? 2 : 0)}</b><span>${t(SPOTS[i])}</span></div>`).join(''),
       facts: (locked === null ? '' : `<span class="${locked ? '' : 'bad'}"><ha-icon icon="mdi:${locked ? 'lock' : 'lock-open-variant'}"></ha-icon><b>${t(locked ? 'locked' : 'unlocked')}</b></span>`) + (known(S[c.sentry_entity]) ? `<span><ha-icon icon="mdi:cctv"></ha-icon><b>${t(S[c.sentry_entity].state === 'on' ? 'sentry_on' : 'sentry_off')}</b></span>` : ''),

@@ -270,6 +270,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       sentry_off: "Guard off",
       charge: "Charging",
       charge_limit: "Charge limit",
+      fast_charge_limit: "Fast charge limit",
+      place_home: "At home",
+      place_not_home: "Away from home",
+      opt_on: "On",
       charge_current: "Current",
       charge_charging: "Charging",
       charge_done: "Fully charged",
@@ -550,6 +554,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       sentry_off: "Centinela apagado",
       charge: "Carga",
       charge_limit: "Límite de carga",
+      fast_charge_limit: "Límite en carga rápida",
+      place_home: "En casa",
+      place_not_home: "Fuera de casa",
+      opt_on: "Encendido",
       charge_current: "Intensidad",
       charge_charging: "Cargando",
       charge_done: "Carga completa",
@@ -1280,6 +1288,11 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     const at = Date.parse(known(S[c.since_entity]) ? S[c.since_entity].state : st.last_changed);
     return card.i.t("data_from", { time: card.i.when(at) });
   }
+  function readAt(card) {
+    const st = card._hass.states[card._config.updated_entity], at = known(st) ? Date.parse(st.state) : NaN;
+    return Number.isNaN(at) ? "" : card.i.t("data_from", { time: card.i.when(at) });
+  }
+  var lower = (s) => s && s[0].toLowerCase() + s.slice(1);
 
   // src/cards/car.js
   var COLOR = { charging: "0,190,140", driving: "33,150,243", asleep: "121,134,203", away: "158,158,158" };
@@ -1298,11 +1311,13 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       return { entity: Object.values(hass.states).find((s) => s.attributes.device_class === "battery")?.entity_id || "" };
     }
     parse(config) {
-      return super.parse({ icon: "mdi:car-electric", ...config });
+      if (config.extra !== undefined && (!Array.isArray(config.extra) || config.extra.some((x) => !x.entity || !x.name)))
+        throw new Error("every extra needs entity and name");
+      return super.parse({ icon: "mdi:car-electric", extra: [], ...config });
     }
     watched() {
       const c = this._config;
-      return [c.entity, c.range_entity, c.status_entity, c.since_entity, c.location_entity, c.limit_entity, c.power_entity, c.time_entity, c.speed_entity, c.odometer_entity, c.version_entity, c.update_entity].filter(Boolean);
+      return [c.entity, c.range_entity, c.status_entity, c.since_entity, c.updated_entity, c.driving_entity, c.location_entity, c.limit_entity, c.power_entity, c.time_entity, c.speed_entity, c.odometer_entity, c.version_entity, c.update_entity, ...c.extra.map((x) => x.entity)].filter(Boolean);
     }
     getCardSize() {
       return 6;
@@ -1335,19 +1350,22 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     render() {
       const { t, nf, dur } = this.i, c = this._config, S = this._hass.states, now = Date.now(), unit = (id) => S[id]?.attributes.unit_of_measurement ?? "";
       const soc = num(S[c.entity]), range = num(S[c.range_entity]), power = num(S[c.power_entity]), left = hoursLeft(S[c.time_entity]), speed = num(S[c.speed_entity]), limit = num(S[c.limit_entity]), km = num(S[c.odometer_entity]), last = Number.isNaN(km) ? this._km?.at(-1)?.v : km;
-      const phase = carPhase(S[c.status_entity]?.state, power), old = oldData(this), first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : "";
+      const phase = carPhase(S[c.status_entity]?.state ?? (S[c.driving_entity]?.state === "on" ? "driving" : undefined), power), old = oldData(this), read = old || readAt(this), place = S[c.location_entity], first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : "";
       const v = {
         cls: `${phase} ${phase === "away" ? "old" : "on"}${this._plain ? " plain" : ""}${phase === "charging" ? " p-water" : ""}`,
         color: COLOR[phase] ?? batteryColor(soc),
         battery: batteryColor(Number.isNaN(soc) ? 100 : soc),
-        pill: phase === "away" ? `${t("offline")} · ${old[0].toLowerCase()}${old.slice(1)}` : [t(`car_${phase}`), phase === "asleep" && old && `${old[0].toLowerCase()}${old.slice(1)}`, phase === "charging" && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === "charging" && left > 0 && t("time_left", { time: dur(left * 3600000) }), phase === "driving" && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(" · "),
+        pill: phase === "away" ? `${t("offline")} · ${lower(old)}` : [t(`car_${phase}`), ["asleep", "parked"].includes(phase) && lower(read), phase === "charging" && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === "charging" && left > 0 && t("time_left", { time: dur(left * 3600000) }), phase === "driving" && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(" · "),
         num: Number.isNaN(soc) ? "–" : nf(soc, 0),
-        hum: known(S[c.location_entity]) ? S[c.location_entity].state : "",
+        hum: !known(place) ? "" : place.state === "home" || place.state === "not_home" ? t(`place_${place.state}`) : place.state,
         far: Number.isNaN(range) ? "" : `${nf(range, 0)} ${esc(unit(c.range_entity))}<span>${t("range")}</span>`,
         soc: `<i style="width:${Number.isNaN(soc) ? 0 : soc}%"></i>${limit > 0 && limit < 100 ? `<b style="left:${limit}%" title="${t("limit")}"></b>` : ""}`,
         line,
         trip: last - first >= 1 ? t("driven", { n: `${nf(last - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? "" : t("not_driven"),
-        cells: (Number.isNaN(km) ? "" : `<div data-e="${esc(c.odometer_entity)}"><span>${t("odometer")}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === "on" ? t("update_ready") : t("software")}</span><b>${esc(S[c.version_entity].state)}</b></div>` : "")
+        cells: (Number.isNaN(km) ? "" : `<div data-e="${esc(c.odometer_entity)}"><span>${t("odometer")}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === "on" ? t("update_ready") : t("software")}</span><b>${esc(S[c.version_entity].state)}</b></div>` : "") + c.extra.filter((x) => known(S[x.entity])).map((x) => {
+          const n = Number(S[x.entity].state);
+          return `<div data-e="${esc(x.entity)}"><span>${esc(x.name)}</span><b>${esc(Number.isNaN(n) ? S[x.entity].state : nf(n, Number.isInteger(n) ? 0 : 1))} ${esc(unit(x.entity))}</b></div>`;
+        }).join("")
       };
       const root = this.shadowRoot, shown = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
       if (shown.cls !== v.cls)
@@ -1457,7 +1475,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
     watched() {
       const c = this._config;
-      return [...c.tyres, ...c.doors, ...c.windows, c.doors_entity, c.windows_entity, c.trunk_entity, c.frunk_entity, c.lock_entity, c.sentry_entity, c.status_entity, c.since_entity, ...c.actions.map((a) => a.entity)].filter(Boolean);
+      return [...c.tyres, ...c.doors, ...c.windows, c.doors_entity, c.windows_entity, c.trunk_entity, c.frunk_entity, c.lock_entity, c.sentry_entity, c.status_entity, c.since_entity, c.updated_entity, ...c.actions.map((a) => a.entity)].filter(Boolean);
     }
     getCardSize() {
       return 8;
@@ -1484,11 +1502,11 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       }).filter((g) => g.has);
       const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x, i) => tyreState(x, c.tyre_range ?? tyreRange(S[c.tyres[i]]?.attributes.unit_of_measurement)));
       const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes("low") && "tyre_low", tyres.includes("high") && "tyre_high"].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
-      const word = (g) => !g.now ? "–" : g.now.open ? g.now.of > 1 && g.key === "doors" && c.doors.length ? t("n_open", { n: g.now.open }) : t(`open_${g.key}`) : t(`closed_${g.key}`);
+      const word = (g) => !g.now ? "–" : g.now.open ? c[g.key]?.length > 1 ? t("n_open", { n: g.now.open }) : t(`open_${g.key}`) : t(`closed_${g.key}`);
       const v = {
         pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ""}${issues.length > 2 ? ` +${issues.length - 2}` : ""}` : t(!seen || groups.some((g) => !g.now) ? "no_data" : groups.length ? "all_closed" : "tyres_fine"),
         color: issues.length ? "240,140,0" : seen && groups.every((g) => g.now) ? "67,160,71" : "158,158,158",
-        stamp: oldData(this),
+        stamp: oldData(this) || readAt(this),
         parts: groups.map((g) => `<div class="part${g.now?.open ? " open" : ""}" data-e="${esc(g.id)}"><ha-icon icon="${g.icon}"></ha-icon><div><span>${t(g.key)}</span><b>${word(g)}</b></div></div>`).join(""),
         tyres: values.map((x, i) => `<div class="p ${tyres[i]}" data-e="${esc(c.tyres[i])}"><b>${Number.isNaN(x) ? "–" : nf(x, x < 10 ? 2 : 0)}</b><span>${t(SPOTS[i])}</span></div>`).join(""),
         facts: (locked === null ? "" : `<span class="${locked ? "" : "bad"}"><ha-icon icon="mdi:${locked ? "lock" : "lock-open-variant"}"></ha-icon><b>${t(locked ? "locked" : "unlocked")}</b></span>`) + (known(S[c.sentry_entity]) ? `<span><ha-icon icon="mdi:cctv"></ha-icon><b>${t(S[c.sentry_entity].state === "on" ? "sentry_on" : "sentry_off")}</b></span>` : "")
@@ -1527,7 +1545,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     return { today: add(sum(midnight)), month: add(sum(month)) };
   }
   var KWH = { Wh: 0.001, kWh: 1, MWh: 1000 };
-  var SLIDERS = [["limit", "charge_limit", "%"], ["current", "charge_current", "A"]];
+  var SLIDERS = [["limit", "charge_limit", "%"], ["fast_limit", "fast_charge_limit", "%"], ["current", "charge_current", "A"]];
   var CHARGE_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .state{font-size:1.7em;font-weight:700;line-height:1.3} .main>div:first-child{min-width:0}
   .sl{margin-bottom:8px} .sl p{display:flex;justify-content:space-between;align-items:center;margin:0;font-size:12px;min-height:30px} .sl p b{font-size:14px} .sl .apply{height:30px;padding:0 12px;border-radius:10px;font-size:12.5px;background:rgb(230,120,0);color:#fff} [hidden]{display:none!important}
@@ -1548,7 +1566,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
     watched() {
       const c = this._config;
-      return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.current_entity, c.current_sensor, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
+      return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.fast_limit_entity, c.fast_limit_sensor, c.current_entity, c.current_sensor, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
     }
     getCardSize() {
       return 7;
@@ -1781,7 +1799,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   var CLIMATE_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .off .w{opacity:.8} .on .orb ha-icon{animation:turn 2.4s linear infinite;transform-origin:50% 50%}
   .ctl{display:grid;grid-template-columns:1fr 104px;gap:8px;margin-bottom:8px} .set{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;border-radius:14px;background:rgba(127,127,127,.12);text-align:center} .set button{background:none;height:48px} .set b{font-size:17px} .set span{display:block;font-size:11px;opacity:.7} .ctl>button{height:48px} .apply{grid-column:1/-1;height:48px;background:rgb(230,120,0);color:#fff} [hidden]{display:none!important}
-  .save{margin-bottom:8px;width:100%;height:auto;min-height:48px;padding:8px 12px;box-sizing:border-box;text-align:center} .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:8px} .sets:empty{display:none} .sets label{display:block;min-width:0;padding:7px 9px;border-radius:12px;background:rgba(127,127,127,.09);cursor:pointer} .sets span{display:block;font-size:11px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .sets select{display:block;width:100%;height:19px;line-height:19px;border-radius:4px;background:none;font-size:12.5px} .sets option{color:#111;background:#fff}
+  .word .num{font-size:.75em} .sets .ro{min-width:0;padding:7px 9px;border-radius:12px;background:rgba(127,127,127,.09);cursor:pointer} .sets .ro b{display:block;height:19px;line-height:19px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .save{margin-bottom:8px;width:100%;height:auto;min-height:48px;padding:8px 12px;box-sizing:border-box;text-align:center} .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:8px} .sets:empty{display:none} .sets label{display:block;min-width:0;padding:7px 9px;border-radius:12px;background:rgba(127,127,127,.09);cursor:pointer} .sets span{display:block;font-size:11px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .sets select{display:block;width:100%;height:19px;line-height:19px;border-radius:4px;background:none;font-size:12.5px} .sets option{color:#111;background:#fff}
   @media (prefers-reduced-motion:reduce){.orb ha-icon{animation:none!important}}`;
 
   class CarClimateCard extends LivingCard {
@@ -1795,7 +1813,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
     watched() {
       const c = this._config;
-      return [c.entity, c.inside_entity, c.outside_entity, c.running_entity, c.status_entity, c.since_entity, ...c.settings.map((x) => x.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
+      return [c.entity, c.inside_entity, c.outside_entity, c.running_entity, c.status_entity, c.since_entity, c.updated_entity, ...c.settings.map((x) => x.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
     }
     getCardSize() {
       return 6;
@@ -1818,6 +1836,9 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       $("ha-card").onclick = (e) => {
         if (!e.target.closest(".ctl,.sets,.save,.acts"))
           this.more(c.entity);
+        const id = e.target.closest(".sets [data-e]")?.dataset.e;
+        if (id)
+          this.more(id);
       };
       $(".less").onclick = () => this._step(-1);
       $(".more").onclick = () => this._step(1);
@@ -1869,22 +1890,27 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const { t, nf } = this.i, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, unit = S[c.inside_entity]?.attributes.unit_of_measurement ?? this._hass.config?.unit_system?.temperature ?? "°C";
       const inside = known(S[c.inside_entity]) ? num(S[c.inside_entity]) : parseFloat(at.current_temperature), outside = num(S[c.outside_entity]), target = parseFloat(this._target ?? at.temperature), on = this._on(), mode = airMode(on, inside, target), gone = !st || st.state === "unavailable";
       const option = (x) => {
-        const id = `opt_${x}`, s = t(id);
+        const id = `opt_${String(x).toLowerCase()}`, s = t(id);
         return s === id ? x : s;
       };
+      const blind = Number.isNaN(inside), stamp = oldData(this) || (blind ? readAt(this) : "");
       const v = {
         mode,
-        pill: oldData(this) || t(`air_${mode}`),
-        num: Number.isNaN(inside) ? "–" : nf(inside, 1),
-        unit,
+        pill: stamp || t(`air_${mode}`),
+        word: blind,
+        num: blind ? t(on ? "air_keep" : "air_off") : nf(inside, 1),
+        unit: blind ? "" : unit,
         hum: Number.isNaN(outside) ? "" : t("outside", { n: `${nf(outside, 1)} ${unit}` }),
         target: Number.isNaN(target) ? "–" : `${nf(target, 1)}°`,
         power: t(on ? "turn_off" : "turn_on"),
         gone,
         save: this._pick ? `${Object.values(this._pick).map((p) => p.text).join(", ")} · ${t("confirm")}` : "",
         apply: this._target === undefined ? "" : t("set_to", { n: `${nf(this._target, 1)}°` }),
-        sets: c.settings.filter((x) => S[x.entity]?.attributes.options).map((x) => {
-          const s = S[x.entity], list = s.attributes.options, chosen = this._pick?.[x.entity]?.option ?? s.state;
+        sets: c.settings.filter((x) => S[x.entity]).map((x) => {
+          const s = S[x.entity];
+          if (!s.attributes.options || !x.entity.includes("select."))
+            return `<div class="ro" data-e="${esc(x.entity)}"><span>${esc(x.name ?? s.attributes.friendly_name ?? x.entity)}</span><b>${known(s) ? esc(option(s.state)) : "–"}</b></div>`;
+          const list = s.attributes.options, chosen = this._pick?.[x.entity]?.option ?? s.state;
           return `<label><span>${esc(x.name ?? s.attributes.friendly_name ?? x.entity)}</span><select data-id="${esc(x.entity)}"${s.state === "unavailable" ? " disabled" : ""}>${list.includes(chosen) ? "" : '<option value="" selected disabled>–</option>'}${list.map((o) => `<option value="${esc(o)}"${o === chosen ? " selected" : ""}>${esc(option(o))}</option>`).join("")}</select></label>`;
         }).join("")
       };
@@ -1896,6 +1922,8 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       for (const [k, q] of [["pill", ".pill"], ["num", ".num"], ["unit", ".w small"], ["hum", ".hum"], ["target", ".set b"], ["power", ".pow span"]])
         if (old[k] !== v[k])
           $(q).textContent = v[k];
+      if (old.word !== v.word)
+        $(".w").classList.toggle("word", v.word);
       if (old.apply !== v.apply) {
         $(".ctl .apply").hidden = !v.apply;
         $(".ctl .apply").textContent = v.apply;

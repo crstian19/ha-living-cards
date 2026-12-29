@@ -440,7 +440,10 @@ odometer_entity: sensor.car_odometer
 | `range_entity`, `odometer_entity`, `speed_entity` | | In any unit |
 | `power_entity`, `time_entity` | | Charging power, and time to finish |
 | `limit_entity` | | Charge limit in %, a mark on the bar |
-| `location_entity` | | Text under the battery |
+| `updated_entity` | | Time of the last reading, for cars without a status |
+| `driving_entity` | | Binary sensor that is on while driving, for cars without a status |
+| `extra` | | More readings at the bottom, each with `entity` and `name` |
+| `location_entity` | | Text under the battery: a sensor or a device tracker |
 | `version_entity`, `update_entity` | | Software version, and whether there is a new one |
 
 ## Car body
@@ -477,7 +480,7 @@ actions:
 | `tyres` | | Pressures: front left, front right, rear left, rear right |
 | `tyre_range` | 2.5 to 3.3 bar | `[lowest, highest]` good pressure, in the unit of the sensors |
 | `lock_entity`, `sentry_entity` | | Lock, and guard mode |
-| `picture`, `status_entity`, `since_entity` | | As in the car card |
+| `picture`, `status_entity`, `since_entity`, `updated_entity` | | As in the car card |
 | `actions` | | Buttons, see below |
 
 **Buttons of the car always ask first.** One tap turns the button into a question and only a second tap sends the order. The question goes away after five seconds. The sliders, the temperature and the seats work the same way: moving them proposes a value, and a button sends it.
@@ -506,8 +509,8 @@ meters:
 |---|---|---|
 | `battery_entity` | **Required** | Battery level in % |
 | `charging_entity`, `power_entity`, `plugged_entity`, `time_entity` | | What the charge is doing. `charging_entity` can be a text sensor or a binary sensor |
-| `limit_entity`, `current_entity` | | `number` entities for the charge limit and the current |
-| `limit_sensor`, `current_sensor` | | Sensors with the last value, for when the car sleeps |
+| `limit_entity`, `fast_limit_entity`, `current_entity` | | `number` entities for the charge limits and the current |
+| `limit_sensor`, `fast_limit_sensor`, `current_sensor` | | Sensors with the last value, for when the car sleeps |
 | `schedule_entity`, `schedule_name`, `schedule_hint` | | A switch or helper for scheduled charging |
 | `meters` | | Energy meters that never go back to zero, each with `name` and `price` per kWh |
 | `currency` | The one of Home Assistant | Such as `EUR` |
@@ -529,8 +532,8 @@ settings:
 | `entity` | **Required** | Climate entity of the car |
 | `inside_entity`, `outside_entity` | | Temperature sensors, for when the car sleeps |
 | `running_entity` | | Binary sensor that says whether the climate is on |
-| `settings` | | `select` entities: heated seats, steering wheel |
-| `status_entity`, `since_entity`, `actions` | | As in the other car cards |
+| `settings` | | `select` entities for heated seats and steering wheel. Any other entity is only shown |
+| `status_entity`, `since_entity`, `updated_entity`, `actions` | | As in the other car cards |
 
 ## Nanoleaf
 

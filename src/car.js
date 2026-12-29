@@ -21,3 +21,9 @@ export function oldData(card) {
   const at = Date.parse(known(S[c.since_entity]) ? S[c.since_entity].state : st.last_changed);
   return card.i.t('data_from', { time: card.i.when(at) });
 }
+// Some cars tell when they were last read instead of whether they are connected.
+export function readAt(card) {
+  const st = card._hass.states[card._config.updated_entity], at = known(st) ? Date.parse(st.state) : NaN;
+  return Number.isNaN(at) ? '' : card.i.t('data_from', { time: card.i.when(at) });
+}
+export const lower = (s) => s && s[0].toLowerCase() + s.slice(1);

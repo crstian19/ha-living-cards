@@ -102,6 +102,15 @@ export const SCENES = {
   car: car('car', 'online', 64),
   car_charging: car('car_charging', 'charging', 47, { 'sensor.car_charging_power': st(7.2, { unit_of_measurement: 'kW' }), 'sensor.car_charging_left': st(2.6) }),
   car_away: car('car_away', 'offline', 31),
+  car_plain: {
+    type: 'car', config: { entity: 'sensor.ev3_battery', name: 'Family car', range_entity: 'sensor.ev3_range', updated_entity: 'sensor.ev3_read', driving_entity: 'binary_sensor.ev3_engine', location_entity: 'device_tracker.ev3', odometer_entity: 'sensor.ev3_km', limit_entity: 'number.ev3_limit', extra: [{ entity: 'sensor.ev3_12v', name: '12 V battery' }, { entity: 'sensor.ev3_use', name: 'Average use' }] },
+    states: { 'sensor.ev3_battery': st(66), 'sensor.ev3_range': st(295, { unit_of_measurement: 'km' }), 'sensor.ev3_read': st(ago(90 * MIN)), 'binary_sensor.ev3_engine': st('off'), 'device_tracker.ev3': st('not_home'), 'sensor.ev3_km': st(2454.4, { unit_of_measurement: 'km' }), 'number.ev3_limit': st(80), 'sensor.ev3_12v': st(80, { unit_of_measurement: '%' }), 'sensor.ev3_use': st(15.2, { unit_of_measurement: 'kWh/100km' }) },
+    values: { 'sensor.ev3_battery': WEEK, 'sensor.ev3_km': [[10000, 2210], [300, 2454]] },
+  },
+  car_climate_plain: {
+    type: 'car-climate', config: { entity: 'climate.ev3', updated_entity: 'sensor.ev3_read2', settings: [{ entity: 'sensor.ev3_left', name: 'Left seat' }, { entity: 'binary_sensor.ev3_wheel', name: 'Wheel' }] },
+    states: { 'climate.ev3': st('off', { temperature: 21, min_temp: 14, max_temp: 30, hvac_modes: ['off', 'auto'] }), 'sensor.ev3_read2': st(ago(90 * MIN)), 'sensor.ev3_left': st('Off'), 'binary_sensor.ev3_wheel': st('on') },
+  },
   car_body: {
     type: 'car-body', config: { tyres: ['fl', 'fr', 'rl', 'rr'].map((x) => `sensor.tyre_${x}`), doors: ['binary_sensor.door_fl', 'binary_sensor.door_fr'], windows_entity: 'binary_sensor.car_windows', trunk_entity: 'binary_sensor.car_trunk', frunk_entity: 'binary_sensor.car_frunk', lock_entity: 'binary_sensor.car_lock', sentry_entity: 'switch.car_guard', actions: [act('Lock', 'mdi:lock', 'lock.lock', 'lock.car'), act('Unlock', 'mdi:lock-open-variant', 'lock.unlock', 'lock.car'), act('Guard', 'mdi:cctv', 'switch.toggle', 'switch.car_guard'), act('Open boot', 'mdi:car-back', 'cover.open_cover', 'cover.car_trunk'), act('Lights', 'mdi:car-light-high', 'button.press', 'button.car_lights'), act('Horn', 'mdi:bugle', 'button.press', 'button.car_horn')] },
     states: { 'sensor.tyre_fl': st(2.9, { unit_of_measurement: 'bar' }), 'sensor.tyre_fr': st(2.88, { unit_of_measurement: 'bar' }), 'sensor.tyre_rl': st(2.31, { unit_of_measurement: 'bar' }), 'sensor.tyre_rr': st(2.91, { unit_of_measurement: 'bar' }), 'binary_sensor.door_fl': st('on'), 'binary_sensor.door_fr': st('off'), 'binary_sensor.car_windows': st('off'), 'binary_sensor.car_trunk': st('on'), 'binary_sensor.car_frunk': st('off'), 'binary_sensor.car_lock': st('on', { device_class: 'lock' }), 'switch.car_guard': st('on'), 'lock.car': st('unlocked'), 'cover.car_trunk': st('open'), 'button.car_lights': st('unknown'), 'button.car_horn': st('unknown') },

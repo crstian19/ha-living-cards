@@ -489,6 +489,23 @@ test('missing readings of a car are not good news', async ({ page }) => {
   await expect(card(page, 'car_charge').locator('.cells')).toContainText('273 kWh');
 });
 
+test('a car without a status shows when it was read', async ({ page }) => {
+  await open(page, 'only=car_plain,car_climate_plain');
+  const car = card(page, 'car_plain'), climate = card(page, 'car_climate_plain');
+  await expect(car.locator('.pill')).toContainText('Parked · last data: ');
+  await expect(car.locator('.hum')).toHaveText('Away from home');
+  await expect(car.locator('.cells div')).toHaveCount(3);
+  await page.evaluate(() => window.setState('binary_sensor.ev3_engine', 'on'));
+  await expect(car.locator('.pill')).toHaveText('Driving');
+  await expect(climate.locator('.num')).toHaveText('Off');
+  await expect(climate.locator('.sets')).toHaveText('Left seatOffWheelOn');
+  await climate.locator('.pow').click();
+  await page.waitForTimeout(500);
+  await climate.locator('.pow').click();
+  expect(await targets(page)).toEqual([['climate.set_hvac_mode', { hvac_mode: 'auto' }, 'climate.ev3']]);
+  await expect(climate.locator('.num')).toHaveText('On');
+});
+
 test('a car without network shows its last values, with their date', async ({ page }) => {
   await open(page, 'only=car_away');
   await expect(card(page, 'car_away').locator('.pill')).toContainText('Offline · last data: yesterday');

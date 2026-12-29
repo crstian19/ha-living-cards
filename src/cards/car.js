@@ -1,5 +1,5 @@
 import { LivingCard, esc } from '../base.js';
-import { carPhase, hoursLeft, known, num, oldData } from '../car.js';
+import { carPhase, hoursLeft, known, lower, num, oldData, readAt } from '../car.js';
 import { DAY, dayHistory, readings, stepPath } from '../history.js';
 import { ORB_STYLE, STYLE, orbHtml } from '../styles.js';
 import { batteryColor } from './battery.js';
@@ -16,8 +16,11 @@ const CAR_STYLE = `
 
 export class CarCard extends LivingCard {
   static getStubConfig(hass) { return { entity: Object.values(hass.states).find((s) => s.attributes.device_class === 'battery')?.entity_id || '' }; }
-  parse(config) { return super.parse({ icon: 'mdi:car-electric', ...config }); }
-  watched() { const c = this._config; return [c.entity, c.range_entity, c.status_entity, c.since_entity, c.location_entity, c.limit_entity, c.power_entity, c.time_entity, c.speed_entity, c.odometer_entity, c.version_entity, c.update_entity].filter(Boolean); }
+  parse(config) {
+    if (config.extra !== undefined && (!Array.isArray(config.extra) || config.extra.some((x) => !x.entity || !x.name))) throw new Error('every extra needs entity and name');
+    return super.parse({ icon: 'mdi:car-electric', extra: [], ...config });
+  }
+  watched() { const c = this._config; return [c.entity, c.range_entity, c.status_entity, c.since_entity, c.updated_entity, c.driving_entity, c.location_entity, c.limit_entity, c.power_entity, c.time_entity, c.speed_entity, c.odometer_entity, c.version_entity, c.update_entity, ...c.extra.map((x) => x.entity)].filter(Boolean); }
   getCardSize() { return 6; }
   forget() { this._battery = this._km = undefined; }
   build() {
@@ -38,14 +41,14 @@ export class CarCard extends LivingCard {
   render() {
     const { t, nf, dur } = this.i, c = this._config, S = this._hass.states, now = Date.now(), unit = (id) => S[id]?.attributes.unit_of_measurement ?? '';
     const soc = num(S[c.entity]), range = num(S[c.range_entity]), power = num(S[c.power_entity]), left = hoursLeft(S[c.time_entity]), speed = num(S[c.speed_entity]), limit = num(S[c.limit_entity]), km = num(S[c.odometer_entity]), last = Number.isNaN(km) ? this._km?.at(-1)?.v : km;
-    const phase = carPhase(S[c.status_entity]?.state, power), old = oldData(this), first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : '';
+    const phase = carPhase(S[c.status_entity]?.state ?? (S[c.driving_entity]?.state === 'on' ? 'driving' : undefined), power), old = oldData(this), read = old || readAt(this), place = S[c.location_entity], first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : '';
     const v = {
       cls: `${phase} ${phase === 'away' ? 'old' : 'on'}${this._plain ? ' plain' : ''}${phase === 'charging' ? ' p-water' : ''}`, color: COLOR[phase] ?? batteryColor(soc), battery: batteryColor(Number.isNaN(soc) ? 100 : soc),
-      pill: phase === 'away' ? `${t('offline')} · ${old[0].toLowerCase()}${old.slice(1)}` : [t(`car_${phase}`), phase === 'asleep' && old && `${old[0].toLowerCase()}${old.slice(1)}`, phase === 'charging' && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === 'charging' && left > 0 && t('time_left', { time: dur(left * 3600e3) }), phase === 'driving' && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(' · '),
-      num: Number.isNaN(soc) ? '–' : nf(soc, 0), hum: known(S[c.location_entity]) ? S[c.location_entity].state : '', far: Number.isNaN(range) ? '' : `${nf(range, 0)} ${esc(unit(c.range_entity))}<span>${t('range')}</span>`,
+      pill: phase === 'away' ? `${t('offline')} · ${lower(old)}` : [t(`car_${phase}`), ['asleep', 'parked'].includes(phase) && lower(read), phase === 'charging' && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === 'charging' && left > 0 && t('time_left', { time: dur(left * 3600e3) }), phase === 'driving' && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(' · '),
+      num: Number.isNaN(soc) ? '–' : nf(soc, 0), hum: !known(place) ? '' : place.state === 'home' || place.state === 'not_home' ? t(`place_${place.state}`) : place.state, far: Number.isNaN(range) ? '' : `${nf(range, 0)} ${esc(unit(c.range_entity))}<span>${t('range')}</span>`,
       soc: `<i style="width:${Number.isNaN(soc) ? 0 : soc}%"></i>${limit > 0 && limit < 100 ? `<b style="left:${limit}%" title="${t('limit')}"></b>` : ''}`, line,
       trip: last - first >= 1 ? t('driven', { n: `${nf(last - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? '' : t('not_driven'),
-      cells: (Number.isNaN(km) ? '' : `<div data-e="${esc(c.odometer_entity)}"><span>${t('odometer')}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === 'on' ? t('update_ready') : t('software')}</span><b>${esc(S[c.version_entity].state)}</b></div>` : ''),
+      cells: (Number.isNaN(km) ? '' : `<div data-e="${esc(c.odometer_entity)}"><span>${t('odometer')}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === 'on' ? t('update_ready') : t('software')}</span><b>${esc(S[c.version_entity].state)}</b></div>` : '') + c.extra.filter((x) => known(S[x.entity])).map((x) => { const n = Number(S[x.entity].state); return `<div data-e="${esc(x.entity)}"><span>${esc(x.name)}</span><b>${esc(Number.isNaN(n) ? S[x.entity].state : nf(n, Number.isInteger(n) ? 0 : 1))} ${esc(unit(x.entity))}</b></div>`; }).join(''),
     };
     const root = this.shadowRoot, shown = this._shown, $ = (q) => root.querySelector(q), card = $('ha-card');
     if (shown.cls !== v.cls) card.className = v.cls;
