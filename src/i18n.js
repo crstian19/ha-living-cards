@@ -18,6 +18,12 @@ export const STRINGS = {
     desk: 'Desk', standing: 'Standing', sitting: 'Sitting', standing_today: 'Standing today', sitting_today: 'Sitting today',
     plant: 'Plant', plant_ok: 'Doing well', plant_check: 'Needs attention', plant_moisture_low: 'Thirsty', plant_moisture_high: 'Too much water', plant_temperature_low: 'Too cold', plant_temperature_high: 'Too hot', plant_light_low: 'Too little light', plant_light_high: 'Too much light', plant_food_low: 'Low nutrients', plant_food_high: 'Too much fertilizer', plant_air_low: 'Dry air', plant_air_high: 'Humid air',
     soil_moisture: 'Soil moisture', last_days: 'Last {n} days', ideal: 'ideal {min}–{max} %', fertilizer: 'Nutrients', watering: 'Watered', yesterday: 'Yesterday', days_ago: '{n} days ago', next_time: 'next: {day}', of_minimum: 'of the minimum', of_maximum: 'of the maximum',
+    door: 'Door', window: 'Window', is_open: 'Open', is_closed: 'Closed', open_for: 'open', not_opened: 'not opened', closed_all_day: 'Closed all day', opened_never: 'Not opened today', opened_once: 'Opened once today', opened_times: 'Opened {n} times today',
+    projector: 'Projector', tv: 'TV', music: 'Music', playing: 'Playing', paused: 'Paused', nothing_playing: 'Nothing playing', playing_for: 'playing', volume: 'Volume', previous: 'Previous', next: 'Next', play_pause: 'Play or pause', viewers: 'Streaming', m_nobody: 'Nobody watching', m_watching: 'Watching',
+    printer: '3D printer', printer_printing: 'Printing', printer_preparing: 'Getting ready', printer_paused: 'Paused', printer_done: 'Finished', printer_failed: 'Stopped', printer_idle: 'Idle', printer_ready: 'Ready', printing_for: 'printing', time_left: '{time} left', nozzle: 'Nozzle', bed: 'Bed', layer: 'Layer',
+    vacuum: 'Vacuum', battery: 'battery', map: 'Map', vac_cleaning: 'Cleaning', vac_returning: 'Going home', vac_paused: 'Paused', vac_error: 'Needs help', vac_docked: 'At its dock', vac_charging: 'Charging', vac_idle: 'Idle', last_clean: 'Last: {time}', clean_all: 'Clean everything', clean_one: 'Clean: {room}', clean_rooms: 'Clean {n} rooms', pause: 'Pause', resume: 'Continue', go_home: 'Back to the dock', locate: 'Find it', suction: 'Suction', part_clean: 'Clean it', part_replace: 'Replace it',
+    opt_off: 'Off', opt_quiet: 'Quiet', opt_balanced: 'Balanced', opt_turbo: 'Turbo', opt_max: 'Max', opt_max_plus: 'Max+', opt_smart_mode: 'Smart', opt_custom: 'Custom', opt_low: 'Low', opt_medium: 'Medium', opt_high: 'High', opt_custom_water_flow: 'Custom flow', opt_vacuum: 'Vacuum', opt_mop: 'Mop', opt_vac_and_mop: 'Vac + mop', opt_standard: 'Standard', opt_deep: 'Deep', opt_deep_plus: 'Deep+', opt_fast: 'Fast',
+    err_waste_water_tank_full: 'Dock: empty the dirty water', err_cleaning_tank_full_or_blocked: 'Dock: cleaning tray full or blocked', err_water_empty: 'Dock: out of clean water', err_duct_blockage: 'Dock: duct blocked', err_no_dustbin: 'The dustbin is missing', err_dirty_tank_latch_open: 'Dock: dirty water tank open', err_robot_trapped: 'The robot is trapped', err_main_brush_jammed: 'Main brush jammed', err_side_brush_jammed: 'Side brush jammed', err_wheels_jammed: 'Wheels jammed', err_wheels_suspended: 'The wheels do not touch the floor', err_bumper_stuck: 'Bumper stuck', err_lidar_blocked: 'Laser blocked', err_low_battery: 'Low battery',
   },
   es: {
     offline: 'Sin conexión', on: 'Encendido', off: 'Apagado', toggle: 'Encender o apagar', since: 'desde {time}', since_when: 'Desde {time}', no_data: 'Sin datos',
@@ -36,6 +42,12 @@ export const STRINGS = {
     desk: 'Mesa', standing: 'De pie', sitting: 'Sentado', standing_today: 'De pie hoy', sitting_today: 'Sentado hoy',
     plant: 'Planta', plant_ok: 'Está bien', plant_check: 'Necesita atención', plant_moisture_low: 'Tiene sed', plant_moisture_high: 'Demasiada agua', plant_temperature_low: 'Pasa frío', plant_temperature_high: 'Pasa calor', plant_light_low: 'Poca luz', plant_light_high: 'Demasiada luz', plant_food_low: 'Poco abono', plant_food_high: 'Demasiado abono', plant_air_low: 'Aire seco', plant_air_high: 'Aire húmedo',
     soil_moisture: 'Humedad de la tierra', last_days: 'Últimos {n} días', ideal: 'ideal {min}–{max} %', fertilizer: 'Abono', watering: 'Riego', yesterday: 'Ayer', days_ago: 'Hace {n} días', next_time: 'próximo: {day}', of_minimum: 'del mínimo', of_maximum: 'del máximo',
+    door: 'Puerta', window: 'Ventana', is_open: 'Abierta', is_closed: 'Cerrada', open_for: 'abierta', not_opened: 'sin abrir', closed_all_day: 'Cerrada todo el día', opened_never: 'Hoy no se ha abierto', opened_once: 'Abierta 1 vez hoy', opened_times: 'Abierta {n} veces hoy',
+    projector: 'Proyector', tv: 'Tele', music: 'Música', playing: 'Reproduciendo', paused: 'En pausa', nothing_playing: 'Nada sonando', playing_for: 'sonando', volume: 'Volumen', previous: 'Anterior', next: 'Siguiente', play_pause: 'Reproducir o pausar', viewers: 'Streaming', m_nobody: 'Nadie viendo', m_watching: 'Viendo algo',
+    printer: 'Impresora 3D', printer_printing: 'Imprimiendo', printer_preparing: 'Preparándose', printer_paused: 'En pausa', printer_done: 'Terminada', printer_failed: 'Detenida', printer_idle: 'En reposo', printer_ready: 'Lista', printing_for: 'imprimiendo', time_left: 'quedan {time}', nozzle: 'Boquilla', bed: 'Cama', layer: 'Capa',
+    vacuum: 'Robot aspirador', battery: 'batería', map: 'Mapa', vac_cleaning: 'Limpiando', vac_returning: 'Volviendo a la base', vac_paused: 'En pausa', vac_error: 'Necesita ayuda', vac_docked: 'En la base', vac_charging: 'Cargando', vac_idle: 'En reposo', last_clean: 'Última: {time}', clean_all: 'Limpiar todo', clean_one: 'Limpiar: {room}', clean_rooms: 'Limpiar {n} habitaciones', pause: 'Pausar', resume: 'Seguir', go_home: 'Volver a la base', locate: 'Localizar', suction: 'Succión', part_clean: 'Toca limpiar', part_replace: 'Toca cambiar',
+    opt_off: 'Apagado', opt_quiet: 'Silencio', opt_balanced: 'Equilibrado', opt_turbo: 'Turbo', opt_max: 'Máximo', opt_max_plus: 'Máximo+', opt_smart_mode: 'Inteligente', opt_custom: 'Personalizado', opt_low: 'Bajo', opt_medium: 'Medio', opt_high: 'Alto', opt_custom_water_flow: 'Caudal propio', opt_vacuum: 'Aspirar', opt_mop: 'Fregar', opt_vac_and_mop: 'Asp. y fregar', opt_standard: 'Normal', opt_deep: 'Profundo', opt_deep_plus: 'Profundo+', opt_fast: 'Rápido',
+    err_waste_water_tank_full: 'Base: vacía el agua sucia', err_cleaning_tank_full_or_blocked: 'Base: bandeja de lavado llena o atascada', err_water_empty: 'Base: falta agua limpia', err_duct_blockage: 'Base: conducto atascado', err_no_dustbin: 'Falta el depósito de polvo', err_dirty_tank_latch_open: 'Base: depósito de agua sucia abierto', err_robot_trapped: 'El robot está atrapado', err_main_brush_jammed: 'Cepillo principal atascado', err_side_brush_jammed: 'Cepillo lateral atascado', err_wheels_jammed: 'Ruedas atascadas', err_wheels_suspended: 'Las ruedas no tocan el suelo', err_bumper_stuck: 'Parachoques atascado', err_lidar_blocked: 'Láser tapado', err_low_battery: 'Batería baja',
   },
 };
 
@@ -68,7 +80,7 @@ export function translator(key, currency = 'EUR') {
   const date = (ts) => new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
   const money = (n, code) => n.toLocaleString(locale, { style: 'currency', currency: code || currency });
   // Last 24 h as a bar. `verb` is null while the history is still loading.
-  const strip = (cycles, now, verb) => {
+  const strip = (cycles, now, verb, none = t('unused')) => {
     const start = now - DAY, pct = (x) => ((Math.max(x, start) - start) / DAY) * 100;
     const recent = cycles.filter((x) => x.b > start), ms = recent.reduce((n, x) => n + x.b - Math.max(x.a, start), 0);
     const bars = recent.map((x) => `<i style="left:${pct(x.a)}%;width:${pct(x.b) - pct(x.a)}%"></i>`).join('');
@@ -78,7 +90,7 @@ export function translator(key, currency = 'EUR') {
       const x = pct(d.getTime());
       if (d.getHours() % 3 === 0 && x > 2 && x < 98) ticks += `<span style="left:${x}%">${String(d.getHours()).padStart(2, '0')}h</span>`;
     }
-    return `<div class="top"><span>${t('last_24h')}</span><span>${verb === null ? '' : ms ? `${verb} ${dur(ms)}` : t('unused')}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
+    return `<div class="top"><span>${t('last_24h')}</span><span>${verb === null ? '' : ms ? `${verb} ${dur(ms)}` : none}</span></div><div class="bar">${bars}</div><div class="ticks">${ticks}</div>`;
   };
   return { key, t, nf, hm, dur, when, day, date, money, strip };
 }

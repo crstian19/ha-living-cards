@@ -39,6 +39,26 @@ const plant = (id, name, { soil, light, food, wateredDays, problems = [], lux = 
 };
 
 const BLADES = Array.from({ length: 9 }, (_, i) => `<path d="M32 66Q${32 + (i - 4) * 6} 34 ${32 + (i - 4) * 10} ${14 + Math.abs(i - 4) * 5}" stroke="${i % 2 ? '#2e7d32' : '#7cb342'}"/>`).join('');
+const svg = (inner, w = 64, h = 64) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${inner}</svg>`)}#`;
+const COVER = svg('<path d="M0 0h64v64H0z" fill="#264653"/><circle cx="44" cy="20" r="9" fill="#e9c46a"/><path d="M0 44q16-12 32 0t32 0v20H0z" fill="#2a9d8f"/><path d="M20 40l14-20v20zM16 43h28l-6 7H22z" fill="#f4f1de"/>');
+const MAP = svg('<g stroke="#5d6472" stroke-width="2"><path d="M10 10h90v60H10z" fill="#8ecae6"/><path d="M100 10h70v44h-70z" fill="#ffb703"/><path d="M100 54h70v16h-70z" fill="#e76f51"/><path d="M10 70h60v40H10z" fill="#90be6d"/><path d="M70 70h100v40H70z" fill="#cdb4db"/></g><path d="M130 62H60V40H20v-20h70v10H30v10h60v10H50" fill="none" stroke="#fff" stroke-width="1.5"/><circle cx="130" cy="62" r="5" fill="#fff" stroke="#5d6472"/>', 180, 120);
+const robot = (id, state, battery) => {
+  const s = (x) => `sensor.${id}_${x}`, busy = state === 'cleaning';
+  return {
+    type: 'vacuum', config: { entity: `vacuum.${id}`, name: 'Robot vacuum', battery_entity: s('battery'), map_entity: `image.${id}_map`, room_entity: s('room'), area_entity: s('area'), time_entity: s('time'), finished_entity: s('end'), problems: [s('dock')], rooms: [['Living room', 'mdi:sofa'], ['Kitchen', 'mdi:fridge'], ['Bathroom', 'mdi:shower'], ['Bedroom', 'mdi:bed'], ['Office', 'mdi:laptop'], ['Hall', 'mdi:door']].map(([name, icon], i) => ({ name, icon, segment: i + 1 })), settings: [{ entity: `select.${id}_mode`, name: 'Mode' }, { entity: `select.${id}_water`, name: 'Water' }], parts: [{ entity: s('main'), name: 'Main brush', max: 300 }, { entity: s('side'), name: 'Side brush', max: 200 }, { entity: s('filter'), name: 'Filter', max: 150 }, { entity: s('sensors'), name: 'Sensors', max: 30, clean: true }] },
+    states: {
+      [`vacuum.${id}`]: st(state, { fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] }), [s('battery')]: st(battery), [`image.${id}_map`]: st(ago(0), { entity_picture: MAP }), [s('room')]: st(busy ? 'Kitchen' : 'unknown'), [s('area')]: st(busy ? 18.4 : 64), [s('time')]: st(busy ? 21 : 58), [s('end')]: st(ago(20 * HOUR)), [s('dock')]: st(busy ? 'ok' : 'waste_water_tank_full'),
+      [`select.${id}_mode`]: st('vac_and_mop', { options: ['vacuum', 'mop', 'vac_and_mop'] }), [`select.${id}_water`]: st('medium', { options: ['off', 'low', 'medium', 'high'] }), [s('main')]: st(243), [s('side')]: st(41), [s('filter')]: st(93), [s('sensors')]: st(-8),
+    },
+  };
+};
+const print = (id, status, progress) => {
+  const s = (x) => `sensor.${id}_${x}`, hot = status === 'printing', deg = { unit_of_measurement: '°C' };
+  return {
+    type: 'printer', config: { name: '3D printer', status_entity: s('status'), progress_entity: s('progress'), remaining_entity: s('left'), nozzle_entity: s('nozzle'), bed_entity: s('bed'), layer_entity: s('layer'), layers_entity: s('layers'), file_entity: s('file') },
+    states: { [s('status')]: st(status), [s('progress')]: st(hot ? progress : 'unknown'), [s('left')]: st(47, { unit_of_measurement: 'min' }), [s('nozzle')]: st(hot ? 218 : 22, deg), [s('bed')]: st(hot ? 60 : 21, deg), [s('layer')]: st(124), [s('layers')]: st(200), [s('file')]: st('little_boat.gcode') }, history: ['idle', 'printing', ...(hot ? [[78, 0]] : []), [16 * 60, 12 * 60]],
+  };
+};
 const PHOTO = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><radialGradient id="g" cx=".35" cy=".25"><stop stop-color="#dcedc8"/><stop offset="1" stop-color="#33691e"/></radialGradient><path d="M0 0h64v64H0z" fill="url(#g)"/><g fill="none" stroke-width="5" stroke-linecap="round">${BLADES}</g></svg>`)}`;
 
 export const SCENES = {
@@ -67,6 +87,16 @@ export const SCENES = {
   plant: plant('monstera', 'Monstera', { soil: 38, light: 14.2, food: 820, wateredDays: 4, next: 1 }),
   plant_dry: plant('juniper', 'Juniper', { soil: 11, light: 4.1, food: 290, wateredDays: 12, problems: [['conductivity', 'Low'], ['dli', 'Low'], ['moisture', 'Low']], lux: 600, shape: 'bonsai' }),
   plant_watered: plant('fern', 'Fern', { soil: 56, light: 12, food: 1100, wateredDays: 0.03, picture: PHOTO }),
+  vacuum: robot('vacuum', 'docked', 100),
+  vacuum_cleaning: robot('vacuum_cleaning', 'cleaning', 71),
+  projector: { type: 'media', config: { entity: 'media_player.projector', name: 'Projector', kind: 'projector' }, states: { 'media_player.projector': st('playing', { app_name: 'Movies', media_title: 'The Paper Lighthouse', volume_level: 0.45, supported_features: 1 | 4 | 16 | 32 | 128 | 256 | 16384 }, 70 * MIN) }, history: ['unavailable', 'playing', [70, 0], [22 * 60, 20 * 60]] },
+  projector_off: { type: 'media', config: { entity: 'media_player.projector_off', name: 'Projector', kind: 'projector' }, states: { 'media_player.projector_off': st('unavailable') }, history: ['unavailable', 'playing', [22 * 60, 20 * 60]] },
+  music: { type: 'media', config: { entity: 'media_player.music', name: 'Music', kind: 'music' }, states: { 'media_player.music': st('playing', { media_title: 'Morning Tide', media_artist: 'The Paper Boats', source: 'Kitchen speaker', volume_level: 0.3, entity_picture: COVER, supported_features: 1 | 4 | 16 | 32 | 16384 }, 25 * MIN) }, history: ['idle', 'playing', [25, 0], [8 * 60, 6.5 * 60]] },
+  printer: print('printer', 'printing', 62),
+  printer_idle: print('printer_idle', 'idle', 0),
+  door: { type: 'door', config: { entity: 'binary_sensor.door', name: 'Front door' }, states: { 'binary_sensor.door': st('off', { device_class: 'door' }, 80 * MIN) }, history: ['off', 'on', [83, 80], [5 * 60, 4.9 * 60], [9 * 60, 8.7 * 60], [20 * 60, 19.9 * 60]] },
+  window_open: { type: 'door', config: { entity: 'binary_sensor.window' }, states: { 'binary_sensor.window': st('on', { device_class: 'window' }, 22 * MIN) }, history: ['off', 'on', [22, 0], [9 * 60, 8.5 * 60]] },
+  viewers: { type: 'metric', config: { entity: 'sensor.viewers', name: 'Films', kind: 'viewers' }, states: { 'sensor.viewers': st(2) }, history: ['0', '2', [50, 0], [19 * 60, 16.5 * 60]] },
   orb_dry: orb('dry', 310),
   orb_clothes: orb('clothes', 310, { clothes: 'on' }),
   orb_idle: orb('idle', 40),
@@ -74,7 +104,7 @@ export const SCENES = {
 };
 
 // Groups shown by default: one entry per grid cell.
-export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['plant'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
+export const HOME = [['washer'], ['panels'], ['air_fryer'], ['blind'], ['heating'], ['purifier'], ['desk'], ['temperature', 'humidity'], ['co2', 'pm25'], ['presence'], ['forecast'], ['plant'], ['vacuum'], ['projector'], ['music'], ['printer'], ['door'], ['batteries'], ['water_filter'], ['orb_dry', 'orb_clothes', 'orb_idle', 'orb_full']];
 
 const CONDITIONS = ['sunny', 'partlycloudy', 'rainy', 'cloudy', 'sunny', 'partlycloudy'];
 export function forecast(type) {
