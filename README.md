@@ -31,6 +31,10 @@ Home Assistant dashboard cards that show what your home is doing. The drum fills
 | [Media](#media) | `custom:living-media-card` | Projectors, TVs and music |
 | [3D printer](#3d-printer) | `custom:living-printer-card` | Progress, temperatures and layers |
 | [Door](#door) | `custom:living-door-card` | Door and window sensors |
+| [Car](#car) | `custom:living-car-card` | Battery, range and last week of an electric car |
+| [Car body](#car-body) | `custom:living-car-body-card` | Doors, windows, tyres and locks |
+| [Car charge](#car-charge) | `custom:living-car-charge-card` | Charging, limits and what it costs |
+| [Car climate](#car-climate) | `custom:living-car-climate-card` | Temperature and heated seats |
 | [Nanoleaf](#nanoleaf) | `custom:living-nanoleaf-card` | Triangle light panels |
 | [Standing desk](#standing-desk) | `custom:living-standing-desk-card` | Motorised desks |
 | [Dehumidifier orb](#dehumidifier-orb) | `custom:living-dehumidifier-orb` | An animated circle for your own card |
@@ -409,6 +413,124 @@ entity: binary_sensor.front_door
 |---|---|---|
 | `entity` | **Required** | Binary sensor |
 | `kind` | From its device class | `door` or `window` |
+
+## Car
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/car-dark.webp"><img alt="Car cards: parked, charging and offline" src="assets/car-light.webp"></picture>
+
+Four cards for an electric car. They work with any integration, because every reading is an option. While the car sleeps or has no network they keep showing the last values, with their date.
+
+```yaml
+type: custom:living-car-card
+entity: sensor.car_battery_level
+name: My car
+picture: /local/my-car-side.webp
+range_entity: sensor.car_range
+status_entity: sensor.car_state
+odometer_entity: sensor.car_odometer
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Battery level in % |
+| `picture` | | Photo of your car from the side, looking left, better without background |
+| `icon` | `mdi:car-electric` | Shown when there is no photo |
+| `status_entity` | | `online`, `driving`, `charging`, `asleep`, `offline`... |
+| `since_entity` | When the status changed | Time of the last status change, for the date of old data |
+| `range_entity`, `odometer_entity`, `speed_entity` | | In any unit |
+| `power_entity`, `time_entity` | | Charging power, and hours to finish |
+| `limit_entity` | | Charge limit in %, a mark on the bar |
+| `location_entity` | | Text under the battery |
+| `version_entity`, `update_entity` | | Software version, and whether there is a new one |
+
+## Car body
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/car-details-dark.webp"><img alt="Cards for the body, the charge and the climate of a car" src="assets/car-details-light.webp"></picture>
+
+```yaml
+type: custom:living-car-body-card
+picture: /local/my-car-rear.webp
+doors_entity: binary_sensor.car_doors
+windows_entity: binary_sensor.car_windows
+trunk_entity: binary_sensor.car_trunk
+tyres:
+  - sensor.car_tyre_front_left
+  - sensor.car_tyre_front_right
+  - sensor.car_tyre_rear_left
+  - sensor.car_tyre_rear_right
+lock_entity: lock.car
+actions:
+  - name: Lock
+    icon: mdi:lock
+    action: lock.lock
+    entity: lock.car
+  - name: Open boot
+    icon: mdi:car-back
+    action: cover.open_cover
+    entity: cover.car_trunk
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `doors_entity`, `windows_entity`, `trunk_entity`, `frunk_entity` | | Binary sensors or covers |
+| `doors`, `windows` | | Up to four entities, if your car tells them apart |
+| `tyres` | | Pressures: front left, front right, rear left, rear right |
+| `tyre_range` | `[2.5, 3.3]` | Lowest and highest good pressure, in the unit of the sensors |
+| `lock_entity`, `sentry_entity` | | Lock, and guard mode |
+| `picture`, `status_entity`, `since_entity` | | As in the car card |
+| `actions` | | Buttons, see below |
+
+**Buttons of the car always ask first.** One tap turns the button into a question and only a second tap sends the order. The question goes away after five seconds. The sliders, the temperature and the seats work the same way: moving them proposes a value, and a button sends it.
+
+Each action has `name`, `icon`, `action` (such as `cover.open_cover`), `entity` and, if the service needs it, `data`. The three cards below the photo accept them.
+
+## Car charge
+
+```yaml
+type: custom:living-car-charge-card
+battery_entity: sensor.car_battery_level
+charging_entity: sensor.car_charging
+power_entity: sensor.car_charger_power
+limit_entity: number.car_charge_limit
+currency: EUR
+meters:
+  - entity: sensor.car_energy_night
+    name: Night
+    price: 0.09
+  - entity: sensor.car_energy_day
+    name: Day
+    price: 0.17
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `battery_entity` | **Required** | Battery level in % |
+| `charging_entity`, `power_entity`, `plugged_entity`, `time_entity` | | What the charge is doing |
+| `limit_entity`, `current_entity` | | `number` entities for the charge limit and the current |
+| `limit_sensor`, `current_sensor` | | Sensors with the last value, for when the car sleeps |
+| `schedule_entity`, `schedule_name`, `schedule_hint` | | A switch or helper for scheduled charging |
+| `meters` | | Energy meters that never go back to zero, each with `name` and `price` per kWh |
+| `currency` | The one of Home Assistant | Such as `EUR` |
+| `status_entity`, `since_entity`, `actions` | | As in the other car cards |
+
+## Car climate
+
+```yaml
+type: custom:living-car-climate-card
+entity: climate.car
+outside_entity: sensor.car_outside_temperature
+settings:
+  - entity: select.car_seat_left
+    name: Left seat
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `entity` | **Required** | Climate entity of the car |
+| `inside_entity`, `outside_entity` | | Temperature sensors, for when the car sleeps |
+| `running_entity` | | Binary sensor that says whether the climate is on |
+| `settings` | | `select` entities: heated seats, steering wheel |
+| `status_entity`, `since_entity`, `actions` | | As in the other car cards |
 
 ## Nanoleaf
 

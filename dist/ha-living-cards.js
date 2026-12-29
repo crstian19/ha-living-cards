@@ -31,8 +31,8 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     });
     return out;
   }
-  async function dayHistory(hass, id, end = Date.now()) {
-    return (await hass.callWS({ type: "history/history_during_period", start_time: new Date(end - DAY).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true }))[id] || [];
+  async function dayHistory(hass, id, end = Date.now(), span = DAY) {
+    return (await hass.callWS({ type: "history/history_during_period", start_time: new Date(end - span).toISOString(), end_time: new Date(end).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true }))[id] || [];
   }
   var dayPeriods = async (hass, id, value) => periodsOf(await dayHistory(hass, id), value, Infinity);
   function hourlyMax(history, end) {
@@ -54,6 +54,11 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   }
   var knownStates = (history) => history.filter((p) => !["unavailable", "unknown"].includes(p.s));
   var clip = (periods, now) => (periods || []).map((x) => ({ a: x.a, b: Math.min(x.b, now) }));
+  var readings = (history) => history.map((p) => ({ at: p.lu * 1000, v: parseFloat(p.s) })).filter((p) => !Number.isNaN(p.v));
+  function stepPath(points, from, to, w, h) {
+    const f = (n) => Math.round(n * 10) / 10, x = (at) => f((Math.min(to, Math.max(from, at)) - from) / (to - from) * w), y = (v) => f(h - Math.min(100, Math.max(0, v)) / 100 * h);
+    return points.length ? `${points.map((p, i) => i ? `H${x(p.at)}V${y(p.v)}` : `M${x(p.at)},${y(p.v)}`).join("")}H${f(w)}` : "";
+  }
 
   // src/i18n.js
   var STRINGS = {
@@ -219,6 +224,69 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       nozzle: "Nozzle",
       bed: "Bed",
       layer: "Layer",
+      car: "Car",
+      confirm: "Confirm?",
+      data_from: "Last data: {time}",
+      car_charging: "Charging",
+      car_driving: "Driving",
+      car_parked: "Parked",
+      car_asleep: "Asleep",
+      range: "range",
+      limit: "Limit",
+      last_7_days: "Battery, last 7 days",
+      driven: "{n} driven",
+      not_driven: "not driven",
+      odometer: "Odometer",
+      software: "Software",
+      update_ready: "Update ready",
+      doors: "Doors",
+      windows: "Windows",
+      trunk: "Boot",
+      frunk: "Bonnet",
+      open_doors: "Open",
+      open_windows: "Open",
+      open_trunk: "Open",
+      open_frunk: "Open",
+      closed_doors: "Closed",
+      closed_windows: "Closed",
+      closed_trunk: "Closed",
+      closed_frunk: "Closed",
+      n_open: "{n} open",
+      tyre_fl: "Front left",
+      tyre_fr: "Front right",
+      tyre_rl: "Rear left",
+      tyre_rr: "Rear right",
+      tyres_fine: "Tyres fine",
+      doors_open: "Doors open",
+      windows_open: "Windows open",
+      trunk_open: "Boot open",
+      frunk_open: "Bonnet open",
+      tyre_low: "Low tyre",
+      tyre_high: "Overinflated tyre",
+      all_closed: "All closed",
+      locked: "Locked",
+      unlocked: "Not locked",
+      sentry_on: "Guard on",
+      sentry_off: "Guard off",
+      charge: "Charging",
+      charge_limit: "Charge limit",
+      charge_current: "Current",
+      charge_charging: "Charging",
+      charge_done: "Fully charged",
+      charge_plugged: "Plugged in",
+      charge_unplugged: "Unplugged",
+      charge_idle: "Not charging",
+      schedule: "Scheduled charging",
+      set_to: "Set to {n}",
+      total: "Total",
+      car_climate: "Climate",
+      air_off: "Off",
+      air_keep: "On",
+      air_heat: "Warming up",
+      air_cool: "Cooling down",
+      outside: "Outside: {n}",
+      turn_on: "Turn on",
+      turn_off: "Turn off",
       vacuum: "Vacuum",
       battery: "battery",
       map: "Map",
@@ -436,6 +504,69 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       nozzle: "Boquilla",
       bed: "Cama",
       layer: "Capa",
+      car: "Coche",
+      confirm: "¿Confirmar?",
+      data_from: "Último dato: {time}",
+      car_charging: "Cargando",
+      car_driving: "En marcha",
+      car_parked: "Aparcado",
+      car_asleep: "Dormido",
+      range: "autonomía",
+      limit: "Límite",
+      last_7_days: "Batería, últimos 7 días",
+      driven: "{n} hechos",
+      not_driven: "sin moverse",
+      odometer: "Kilómetros",
+      software: "Software",
+      update_ready: "Hay actualización",
+      doors: "Puertas",
+      windows: "Ventanas",
+      trunk: "Maletero",
+      frunk: "Capó",
+      open_doors: "Abiertas",
+      open_windows: "Abiertas",
+      open_trunk: "Abierto",
+      open_frunk: "Abierto",
+      closed_doors: "Cerradas",
+      closed_windows: "Cerradas",
+      closed_trunk: "Cerrado",
+      closed_frunk: "Cerrado",
+      n_open: "{n} sin cerrar",
+      tyre_fl: "Del. izq.",
+      tyre_fr: "Del. der.",
+      tyre_rl: "Tras. izq.",
+      tyre_rr: "Tras. der.",
+      tyres_fine: "Ruedas bien",
+      doors_open: "Puertas abiertas",
+      windows_open: "Ventanas abiertas",
+      trunk_open: "Maletero abierto",
+      frunk_open: "Capó abierto",
+      tyre_low: "Rueda baja",
+      tyre_high: "Rueda muy inflada",
+      all_closed: "Todo cerrado",
+      locked: "Con cierre",
+      unlocked: "Sin cierre",
+      sentry_on: "Centinela activo",
+      sentry_off: "Centinela apagado",
+      charge: "Carga",
+      charge_limit: "Límite de carga",
+      charge_current: "Intensidad",
+      charge_charging: "Cargando",
+      charge_done: "Carga completa",
+      charge_plugged: "Enchufado",
+      charge_unplugged: "Desenchufado",
+      charge_idle: "Sin cargar",
+      schedule: "Carga programada",
+      set_to: "Poner a {n}",
+      total: "Total",
+      car_climate: "Clima",
+      air_off: "Apagado",
+      air_keep: "Encendido",
+      air_heat: "Calentando",
+      air_cool: "Enfriando",
+      outside: "Fuera: {n}",
+      turn_on: "Encender",
+      turn_off: "Apagar",
       vacuum: "Robot aspirador",
       battery: "batería",
       map: "Mapa",
@@ -1125,6 +1256,653 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
+  // src/car.js
+  var known = (st) => !!st && !["unavailable", "unknown", ""].includes(st.state);
+  var away = (st) => !!st && ["offline", "unavailable", "unknown"].includes(String(st.state).toLowerCase());
+  var num = (st) => known(st) ? parseFloat(st.state) : NaN;
+  function carPhase(status, power) {
+    const s = String(status ?? "").toLowerCase();
+    if (power > 0 || s === "charging")
+      return "charging";
+    if (s === "driving")
+      return "driving";
+    if (s === "asleep" || s === "suspended")
+      return "asleep";
+    return away({ state: s || "online" }) ? "away" : "parked";
+  }
+  function oldData(card) {
+    const c = card._config, S = card._hass.states, st = S[c.status_entity];
+    if (!away(st))
+      return "";
+    const at = Date.parse(known(S[c.since_entity]) ? S[c.since_entity].state : st.last_changed);
+    return card.i.t("data_from", { time: card.i.when(at) });
+  }
+
+  // src/cards/car.js
+  var COLOR = { charging: "0,190,140", driving: "33,150,243", asleep: "121,134,203", away: "158,158,158" };
+  var SPAN = 7 * DAY;
+  var CAR_STYLE = `
+  .main{margin:8px 0 0;align-items:flex-end} .main>div{min-width:0} .hum{font-size:12px;opacity:.75;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .old .w{opacity:.8} .far{font-size:20px;font-weight:700;text-align:right;white-space:nowrap} .far span{display:block;font-size:12px;font-weight:400;opacity:.75}
+  .main .orb{display:none} .plain .main .orb{display:block} .plain .main{align-items:center} .plain .far{margin-left:auto} .plain .scene{display:none} .plain .soc{margin-top:14px}
+  .scene{position:relative;margin:6px 0 14px;text-align:center} .scene img{display:block;width:100%;max-width:400px;max-height:170px;margin:0 auto;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))} .asleep .scene img{filter:brightness(.7)}
+  .road{height:3px;border-radius:2px;margin-top:4px;opacity:0} .driving .road{opacity:1;background:repeating-linear-gradient(90deg,rgba(var(--c),.9) 0 26px,transparent 26px 48px);animation:road .5s linear infinite} .driving .scene img{animation:drive 1s ease-in-out infinite} @keyframes road{to{background-position:48px 0}} @keyframes drive{50%{translate:0 -1.5px}}
+  .soc{position:relative;height:16px;border-radius:8px;overflow:hidden;background:rgba(127,127,127,.18)} .soc i{position:absolute;inset:0 auto 0 0;border-radius:8px;background:rgb(var(--b));transition:width 1s} .soc b{position:absolute;top:0;bottom:0;width:2px;background:var(--primary-text-color);opacity:.65} .charging .soc i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent) 0/90px 100% no-repeat;animation:flow 1.6s linear infinite} @keyframes flow{from{background-position:-90px 0}to{background-position:420px 0}}
+  .week{margin:14px 0 10px} .week svg{display:block;width:100%;height:46px;border-radius:8px;background:rgba(127,127,127,.09)} .week path{fill:none;stroke:rgb(var(--b));stroke-width:2;vector-effect:non-scaling-stroke} .week path.a{fill:rgba(var(--b),.16);stroke:none}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
+
+  class CarCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.values(hass.states).find((s) => s.attributes.device_class === "battery")?.entity_id || "" };
+    }
+    parse(config) {
+      return super.parse({ icon: "mdi:car-electric", ...config });
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.range_entity, c.status_entity, c.since_entity, c.location_entity, c.limit_entity, c.power_entity, c.time_entity, c.speed_entity, c.odometer_entity, c.version_entity, c.update_entity].filter(Boolean);
+    }
+    getCardSize() {
+      return 6;
+    }
+    forget() {
+      this._battery = this._km = undefined;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot, { t } = this.i;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${CAR_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t("car"))}</div><div class="w"><span class="num"></span><small>%</small></div><div class="hum"></div></div><div class="far"></div>${orbHtml(esc(c.icon))}</div>
+      <div class="scene">${c.picture ? `<img alt="" src="${esc(c.picture)}">` : ""}<div class="road"></div></div><div class="soc"><i></i></div>
+      <div class="week"><div class="top"><span>${t("last_7_days")}</span><span class="trip"></span></div><svg viewBox="0 0 300 46" preserveAspectRatio="none"><path class="a"></path><path class="l"></path></svg></div><div class="cells"></div></ha-card>`;
+      const card = root.querySelector("ha-card"), img = root.querySelector("img");
+      this._plain = !c.picture;
+      if (img)
+        img.onerror = () => {
+          this._plain = true;
+          this.render();
+        };
+      card.onclick = (e) => this.more(e.target.closest("[data-e]")?.dataset.e || c.entity);
+    }
+    async load() {
+      const c = this._config, now = Date.now(), get = async (id) => id ? readings(await dayHistory(this._hass, id, now, SPAN)) : [];
+      return Promise.all([get(c.entity), get(c.odometer_entity)]);
+    }
+    loaded(data) {
+      if (data)
+        [this._battery, this._km] = data;
+    }
+    render() {
+      const { t, nf, dur } = this.i, c = this._config, S = this._hass.states, now = Date.now(), unit = (id) => S[id]?.attributes.unit_of_measurement ?? "";
+      const soc = num(S[c.entity]), range = num(S[c.range_entity]), power = num(S[c.power_entity]), left = num(S[c.time_entity]), speed = num(S[c.speed_entity]), limit = num(S[c.limit_entity]), km = num(S[c.odometer_entity]);
+      const phase = carPhase(S[c.status_entity]?.state, power), old = oldData(this), first = this._km?.[0]?.v, line = this._battery ? stepPath(this._battery, now - SPAN, now, 300, 46) : "";
+      const v = {
+        cls: `${phase} ${phase === "away" ? "old" : "on"}${this._plain ? " plain" : ""}${phase === "charging" ? " p-water" : ""}`,
+        color: COLOR[phase] ?? batteryColor(soc),
+        battery: batteryColor(Number.isNaN(soc) ? 100 : soc),
+        pill: phase === "away" ? `${t("offline")} · ${old[0].toLowerCase()}${old.slice(1)}` : [t(`car_${phase}`), phase === "charging" && power > 0 && `${nf(power, 1)} ${unit(c.power_entity)}`, phase === "charging" && left > 0 && t("time_left", { time: dur(left * 3600000) }), phase === "driving" && speed > 0 && `${nf(speed, 0)} ${unit(c.speed_entity)}`].filter(Boolean).join(" · "),
+        num: Number.isNaN(soc) ? "–" : nf(soc, 0),
+        hum: known(S[c.location_entity]) ? S[c.location_entity].state : "",
+        far: Number.isNaN(range) ? "" : `${nf(range, 0)} ${esc(unit(c.range_entity))}<span>${t("range")}</span>`,
+        soc: `<i style="width:${Number.isNaN(soc) ? 0 : soc}%"></i>${limit > 0 && limit < 100 ? `<b style="left:${limit}%" title="${t("limit")}"></b>` : ""}`,
+        line,
+        trip: km - first >= 1 ? t("driven", { n: `${nf(km - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? "" : t("not_driven"),
+        cells: (Number.isNaN(km) ? "" : `<div data-e="${esc(c.odometer_entity)}"><span>${t("odometer")}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === "on" ? t("update_ready") : t("software")}</span><b>${esc(S[c.version_entity].state)}</b></div>` : "")
+      };
+      const root = this.shadowRoot, shown = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
+      if (shown.cls !== v.cls)
+        card.className = v.cls;
+      if (shown.color !== v.color)
+        card.style.setProperty("--c", v.color);
+      if (shown.battery !== v.battery)
+        card.style.setProperty("--b", v.battery);
+      if (shown.num !== v.num)
+        card.style.setProperty("--level", `${Number.isNaN(soc) ? 0 : soc}%`);
+      for (const [k, q] of [["pill", ".pill"], ["num", ".num"], ["hum", ".hum"], ["trip", ".trip"]])
+        if (shown[k] !== v[k])
+          $(q).textContent = v[k];
+      for (const k of ["far", "soc", "cells"])
+        if (shown[k] !== v[k])
+          $(`.${k}`).innerHTML = v[k];
+      if (shown.line !== v.line) {
+        $(".l").setAttribute("d", v.line);
+        $(".a").setAttribute("d", v.line && `${v.line}V46H${v.line.match(/^M([\d.]+)/)[1]}Z`);
+      }
+      this._shown = v;
+    }
+  }
+
+  // src/actions.js
+  var ASK_MS = 5000;
+  var TOO_SOON_MS = 350;
+  var ACTION_STYLE = `
+  .acts{display:flex;flex-wrap:wrap;gap:8px} .acts:empty{display:none} .acts button{flex:1 1 30%;min-width:0;height:58px;flex-direction:column;gap:3px;font-size:11.5px;padding:0 4px} .acts.two button{flex-basis:45%} .acts button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  button{position:relative} button.ask{background:rgb(230,120,0)!important;color:#fff!important} button.ask>*{visibility:hidden} button.ask::after{content:attr(data-ask);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700}`;
+  function checkActions(actions) {
+    if (!Array.isArray(actions))
+      throw new Error("actions must be a list");
+    for (const a of actions)
+      if (!a.name || !/^\w+\.\w+$/.test(a.action ?? "") || !a.entity)
+        throw new Error("every action needs name, entity and action, such as cover.open_cover");
+    return actions;
+  }
+  var actionsHtml = (actions, t) => `<div class="acts${actions.length === 4 ? " two" : ""}">${actions.map((a, i) => `<button data-a="${i}" data-ask="${esc(t("confirm"))}"><ha-icon icon="${esc(a.icon ?? "mdi:gesture-tap")}"></ha-icon><span>${esc(a.name)}</span></button>`).join("")}</div>`;
+  function askFirst(button, send, now = Date.now) {
+    let asked = 0, timer;
+    const calm = () => {
+      clearTimeout(timer);
+      asked = 0;
+      button.classList.remove("ask");
+    };
+    button.addEventListener("calm", calm);
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!asked) {
+        for (const other of button.getRootNode().querySelectorAll(".ask"))
+          other.dispatchEvent(new Event("calm"));
+        asked = now();
+        button.classList.add("ask");
+        timer = setTimeout(calm, ASK_MS);
+      } else if (now() - asked > TOO_SOON_MS) {
+        calm();
+        send();
+      }
+    });
+  }
+  function bindActions(card, actions) {
+    card.shadowRoot.querySelectorAll("[data-a]").forEach((button) => {
+      const a = actions[button.dataset.a], [domain, service] = a.action.split(".");
+      askFirst(button, () => card._hass.callService(domain, service, { ...a.data }, { entity_id: a.entity }));
+    });
+  }
+  function renderActions(card, actions) {
+    card.shadowRoot.querySelectorAll("[data-a]").forEach((button) => {
+      const a = actions[button.dataset.a], state = card._hass.states[a.entity]?.state;
+      button.disabled = state === undefined || state === "unavailable";
+      button.classList.toggle("sel", a.action.endsWith(".toggle") && state === "on");
+    });
+  }
+
+  // src/cards/car-body.js
+  var SPOTS = ["tyre_fl", "tyre_fr", "tyre_rl", "tyre_rr"];
+  var GROUPS = [["doors", "mdi:car-door"], ["windows", "mdi:car-windshield-outline"], ["trunk", "mdi:car-back"], ["frunk", "mdi:car"]];
+  function openState(states) {
+    const list = states.filter(known), open = list.filter((s) => s.state === "on" || s.state === "open").length;
+    return list.length ? { open, of: list.length } : null;
+  }
+  var tyreState = (v, [min, max]) => Number.isNaN(v) ? "none" : v < min ? "low" : v > max ? "high" : "fine";
+  var lockedState = (st) => !known(st) ? null : st.entity_id?.startsWith("lock.") || st.state.includes("lock") ? st.state === "locked" : st.state === "off";
+  var BODY_STYLE = `
+  .photo{display:block;width:100%;max-width:340px;max-height:170px;object-fit:contain;margin:8px auto 14px;filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))} .photo.none{display:none}
+  .pill{margin-bottom:12px} .stamp:not(:empty){margin:-4px 0 12px} .parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px} .part{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border-radius:14px;background:rgba(127,127,127,.09);--mdc-icon-size:22px} .part ha-icon{flex:none;opacity:.6} .part div{min-width:0} .part span{display:block;font-size:11px;opacity:.75} .part b{font-size:13.5px} .part.open{background:rgba(255,160,0,.2)} .part.open ha-icon{opacity:1;color:rgb(240,140,0);animation:warn 2.4s ease-in-out infinite} @keyframes warn{50%{opacity:.5}}
+  .tyres{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;text-align:center} .tyres:empty{display:none} .p{padding:8px 2px;border-radius:12px;background:rgba(127,127,127,.09);border-bottom:3px solid transparent} .p b{display:block;font-size:15px} .p span{display:block;font-size:10.5px;opacity:.75;white-space:nowrap} .p.fine{border-color:rgb(67,160,71)} .p.low{border-color:rgb(229,57,53);background:rgba(229,57,53,.16)} .p.high{border-color:rgb(251,140,0);background:rgba(251,140,0,.16)}
+  .facts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px} .facts:empty{display:none} .facts span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:12px;font-size:12px;font-weight:600;background:rgba(127,127,127,.12);--mdc-icon-size:17px} .facts .bad{background:rgba(255,160,0,.2)} .stamp{font-size:12px;opacity:.75} .stamp:empty{display:none}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}`;
+
+  class CarBodyCard extends LivingCard {
+    static getStubConfig() {
+      return { tyres: [] };
+    }
+    parse(config) {
+      for (const key of ["tyres", "doors", "windows"])
+        if (config[key] !== undefined && (!Array.isArray(config[key]) || config[key].length > 4))
+          throw new Error(`${key} must be a list of up to four entities`);
+      const c = { tyres: [], doors: [], windows: [], actions: [], tyre_range: [2.5, 3.3], ...config };
+      if (!Array.isArray(c.tyre_range) || c.tyre_range.length !== 2)
+        throw new Error("tyre_range must be [lowest, highest]");
+      checkActions(c.actions);
+      return c;
+    }
+    watched() {
+      const c = this._config;
+      return [...c.tyres, ...c.doors, ...c.windows, c.doors_entity, c.windows_entity, c.trunk_entity, c.frunk_entity, c.lock_entity, c.sentry_entity, c.status_entity, c.since_entity, ...c.actions.map((a) => a.entity)].filter(Boolean);
+    }
+    getCardSize() {
+      return 8;
+    }
+    build() {
+      const c = this._config, root = this.shadowRoot, { t } = this.i;
+      root.innerHTML = `<style>${STYLE}${BUTTON_STYLE}${ACTION_STYLE}${BODY_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="stamp"></div>${c.picture ? `<img class="photo" alt="" src="${esc(c.picture)}">` : ""}<div class="parts"></div><div class="tyres"></div><div class="facts"></div>${actionsHtml(c.actions, t)}</ha-card>`;
+      bindActions(this, c.actions);
+      const img = root.querySelector(".photo");
+      if (img)
+        img.onerror = () => img.classList.add("none");
+      root.querySelector("ha-card").onclick = (e) => {
+        const id = e.target.closest("[data-e]")?.dataset.e || c.lock_entity || c.doors_entity;
+        if (id && !e.target.closest(".acts"))
+          this.more(id);
+      };
+    }
+    render() {
+      const { t, nf } = this.i, c = this._config, S = this._hass.states, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      const ids = { doors: [...c.doors, c.doors_entity], windows: [...c.windows, c.windows_entity], trunk: [c.trunk_entity], frunk: [c.frunk_entity] };
+      const groups = GROUPS.map(([key, icon]) => {
+        const own = ids[key].filter(Boolean);
+        return { key, icon, id: own.find((id) => ["on", "open"].includes(S[id]?.state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) };
+      }).filter((g) => g.has);
+      const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x) => tyreState(x, c.tyre_range));
+      const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes("low") && "tyre_low", tyres.includes("high") && "tyre_high"].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
+      const word = (g) => !g.now ? "–" : g.now.open ? g.now.of > 1 && g.key === "doors" && c.doors.length ? t("n_open", { n: g.now.open }) : t(`open_${g.key}`) : t(`closed_${g.key}`);
+      const v = {
+        pill: issues.length ? `${t(issues[0])}${issues[1] ? ` · ${t(issues[1])}` : ""}${issues.length > 2 ? ` +${issues.length - 2}` : ""}` : t(!seen ? "no_data" : groups.length ? "all_closed" : "tyres_fine"),
+        color: issues.length ? "240,140,0" : seen ? "67,160,71" : "158,158,158",
+        stamp: oldData(this),
+        parts: groups.map((g) => `<div class="part${g.now?.open ? " open" : ""}" data-e="${esc(g.id)}"><ha-icon icon="${g.icon}"></ha-icon><div><span>${t(g.key)}</span><b>${word(g)}</b></div></div>`).join(""),
+        tyres: values.map((x, i) => `<div class="p ${tyres[i]}" data-e="${esc(c.tyres[i])}"><b>${Number.isNaN(x) ? "–" : nf(x, x < 10 ? 2 : 0)}</b><span>${t(SPOTS[i])}</span></div>`).join(""),
+        facts: (locked === null ? "" : `<span class="${locked ? "" : "bad"}"><ha-icon icon="mdi:${locked ? "lock" : "lock-open-variant"}"></ha-icon><b>${t(locked ? "locked" : "unlocked")}</b></span>`) + (known(S[c.sentry_entity]) ? `<span><ha-icon icon="mdi:cctv"></ha-icon><b>${t(S[c.sentry_entity].state === "on" ? "sentry_on" : "sentry_off")}</b></span>` : "")
+      };
+      const old = this._shown;
+      if (old.color !== v.color) {
+        $("ha-card").className = seen ? "on" : "off";
+        $("ha-card").style.setProperty("--c", v.color);
+      }
+      for (const k of ["pill", "stamp"])
+        if (old[k] !== v[k])
+          $(`.${k}`).textContent = v[k];
+      for (const k of ["parts", "tyres", "facts"])
+        if (old[k] !== v[k])
+          $(`.${k}`).innerHTML = v[k];
+      renderActions(this, c.actions);
+      this._shown = v;
+    }
+  }
+
+  // src/cards/car-charge.js
+  var COLOR2 = { charging: "0,190,140", done: "67,160,71", plugged: "33,150,243", unplugged: "158,158,158" };
+  function chargePhase(status, power, plugged) {
+    const s = known(status) ? status.state.toLowerCase() : "";
+    if (power > 0 || s === "charging" || s === "starting")
+      return "charging";
+    if (s === "complete")
+      return "done";
+    return plugged?.state === "on" || ["stopped", "no_power"].includes(s) ? "plugged" : "unplugged";
+  }
+  function chargeSums(meters, days, midnight, month) {
+    const sum = (from) => meters.map((m, i) => ({ kwh: (days[i] || []).filter((d) => d.start >= from).reduce((n, d) => n + (d.change || 0), 0), price: m.price ?? 0 }));
+    const add = (list) => ({ kwh: list.reduce((n, x) => n + x.kwh, 0), cost: list.reduce((n, x) => n + x.kwh * x.price, 0) });
+    return { today: add(sum(midnight)), month: add(sum(month)) };
+  }
+  var SLIDERS = [["limit", "charge_limit", "%"], ["current", "charge_current", "A"]];
+  var CHARGE_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .state{font-size:1.7em;font-weight:700;line-height:1.3} .main>div:first-child{min-width:0}
+  .sl{margin-bottom:8px} .sl p{display:flex;justify-content:space-between;align-items:center;margin:0;font-size:12px;min-height:30px} .sl p b{font-size:14px} .sl .apply{height:30px;padding:0 12px;border-radius:10px;font-size:12.5px;background:rgb(230,120,0);color:#fff} [hidden]{display:none!important}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px;font-weight:600} .row button{flex:none;width:112px;height:38px} .row small{display:block;font-size:11px;font-weight:400;opacity:.7}
+  .row button.sel{background:rgb(67,160,71);color:#fff} .cells{margin-bottom:10px} .cells small{font-size:11px;opacity:.75} .share{margin-bottom:12px} .share:empty{display:none} .share .mix{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px} .share i{background:rgb(var(--m))}`;
+  var MIX = ["67,160,71", "251,140,0", "229,57,53"];
+
+  class CarChargeCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { battery_entity: Object.values(hass.states).find((s) => s.attributes.device_class === "battery")?.entity_id || "" };
+    }
+    parse(config) {
+      if (config.battery_entity === undefined)
+        throw new Error("battery_entity is required");
+      if (config.meters !== undefined && (!Array.isArray(config.meters) || config.meters.some((m) => !m.entity || !m.name)))
+        throw new Error("every meter needs entity and name");
+      return { meters: [], ...config, actions: checkActions(config.actions ?? []) };
+    }
+    watched() {
+      const c = this._config;
+      return [c.battery_entity, c.charging_entity, c.power_entity, c.plugged_entity, c.time_entity, c.limit_entity, c.limit_sensor, c.current_entity, c.schedule_entity, c.status_entity, c.since_entity, ...c.meters.map((m) => m.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
+    }
+    getCardSize() {
+      return 7;
+    }
+    forget() {
+      this._sums = undefined;
+      this._new = {};
+      clearTimeout(this._wait);
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      clearTimeout(this._wait);
+      this._new = {};
+    }
+    build() {
+      const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q), sliders = SLIDERS.filter(([k]) => c[`${k}_entity`]);
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${RANGE_STYLE}${BUTTON_STYLE}${ACTION_STYLE}${CHARGE_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t("charge"))}</div><div class="state"></div><div class="hum"></div></div>${orbHtml("mdi:ev-station")}</div>
+      <div class="cells"></div><div class="share"></div>${sliders.map(([k, label]) => `<div class="sl" data-k="${k}"><p><span>${t(label)}</span><b></b><button class="apply" hidden></button></p><input type="range" aria-label="${t(label)}"></div>`).join("")}
+      ${c.schedule_entity ? `<div class="row"><span>${esc(c.schedule_name ?? t("schedule"))}<small></small></span><button class="plan" data-ask="${t("confirm")}"><span></span></button></div>` : ""}${actionsHtml(c.actions, t)}</ha-card>`;
+      $("ha-card").onclick = (e) => {
+        if (!e.target.closest(".acts,.sl,.row"))
+          this.more(e.target.closest("[data-e]")?.dataset.e || c.charging_entity || c.battery_entity);
+      };
+      bindActions(this, c.actions);
+      if (c.schedule_entity)
+        askFirst($(".plan"), () => this._hass.callService("homeassistant", this._hass.states[c.schedule_entity]?.state === "on" ? "turn_off" : "turn_on", {}, { entity_id: c.schedule_entity }));
+      for (const [k] of sliders) {
+        const range = $(`[data-k=${k}] input`), forget = () => {
+          delete this._new[k];
+          this.render();
+        };
+        const propose = (v) => {
+          this._new[k] = v;
+          this.render();
+          clearTimeout(this._wait);
+          this._wait = setTimeout(() => {
+            this._new = {};
+            this.render();
+          }, 15000);
+        };
+        bindRange(range, { preview: propose, commit: propose, reset: forget });
+        $(`[data-k=${k}] .apply`).onclick = (e) => {
+          e.stopPropagation();
+          const value = this._new[k];
+          if (value === undefined)
+            return;
+          forget();
+          this._hass.callService("number", "set_value", { value }, { entity_id: c[`${k}_entity`] });
+        };
+      }
+    }
+    async load() {
+      const list = this._config.meters;
+      if (!list.length)
+        return;
+      const now = new Date, midnight = new Date(now).setHours(0, 0, 0, 0), month = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), ids = list.map((m) => m.entity);
+      const days = await this._hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(month).toISOString(), statistic_ids: ids, period: "day", types: ["change"], units: { energy: "kWh" } });
+      return chargeSums(list, ids.map((id) => days[id]), midnight, month);
+    }
+    loaded(sums) {
+      this._sums = sums ?? this._sums;
+    }
+    render() {
+      const { t, nf, dur, money } = this.i, c = this._config, S = this._hass.states, unit = (id) => S[id]?.attributes.unit_of_measurement ?? "";
+      const soc = num(S[c.battery_entity]), power = num(S[c.power_entity]), left = num(S[c.time_entity]), phase = chargePhase(S[c.charging_entity], power, S[c.plugged_entity]), stamp = oldData(this);
+      const totals = c.meters.map((m) => ({ ...m, kwh: num(S[m.entity]) || 0 })), all = totals.reduce((n, m) => n + m.kwh, 0), cost = totals.reduce((n, m) => n + m.kwh * (m.price ?? 0), 0);
+      const cell = (label, x) => `<div><span>${t(label)}</span><b>${nf(x.kwh, x.kwh < 100 ? 1 : 0)} kWh</b><small>${money(x.cost, c.currency)}</small></div>`;
+      const v = {
+        phase,
+        pill: stamp || (phase === "charging" && left > 0 ? t("time_left", { time: dur(left * 3600000) }) : phase === "charging" ? t("car_charging") : t(phase === "done" ? "charge_done" : "charge_idle")),
+        state: phase === "charging" && power > 0 ? `${nf(power, 1)} ${unit(c.power_entity)}` : t(`charge_${phase}`),
+        hum: phase === "charging" && !Number.isNaN(soc) ? `${nf(soc, 0)} %` : "",
+        level: `${Number.isNaN(soc) ? 0 : soc}%`,
+        cells: c.meters.length ? (this._sums ? cell("today", this._sums.today) + cell("month", this._sums.month) : "") + cell("total", { kwh: all, cost }) : "",
+        share: all > 0 && totals.length > 1 ? `<div class="top">${totals.map((m) => `<span>${esc(m.name)}: ${nf(m.kwh / all * 100, 0)} %</span>`).join("")}</div><div class="mix">${totals.map((m, i) => `<i style="flex:${m.kwh};--m:${MIX[i % 3]}"></i>`).join("")}</div>` : ""
+      };
+      const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
+      if (old.phase !== phase) {
+        card.className = phase === "charging" ? "on p-water" : phase === "done" ? "on p-done" : phase === "plugged" ? "on" : "off";
+        card.style.setProperty("--c", COLOR2[phase]);
+      }
+      if (old.level !== v.level)
+        card.style.setProperty("--level", v.level);
+      for (const k of ["pill", "state", "hum"])
+        if (old[k] !== v[k])
+          $(`.${k}`).textContent = v[k];
+      for (const k of ["cells", "share"])
+        if (old[k] !== v[k])
+          $(`.${k}`).innerHTML = v[k];
+      for (const [k, , fallback] of SLIDERS) {
+        const id = c[`${k}_entity`], box = $(`[data-k=${k}]`), a = S[id]?.attributes || {}, range = box?.querySelector("input");
+        if (!box)
+          continue;
+        const min = a.min ?? 0, max = a.max ?? 100, real = known(S[id]) ? num(S[id]) : num(S[c[`${k}_sensor`]]), value = this._new[k] ?? real, u = a.unit_of_measurement ?? fallback, apply = box.querySelector(".apply"), fresh = this._new[k] !== undefined && this._new[k] !== real;
+        range.min = min;
+        range.max = max;
+        range.step = a.step ?? 1;
+        range.disabled = !S[id] || S[id].state === "unavailable";
+        range.value = Number.isNaN(value) ? min : value;
+        range.style.setProperty("--v", `${Number.isNaN(value) ? 0 : (value - min) / (max - min) * 100}%`);
+        box.querySelector("b").textContent = Number.isNaN(value) ? "–" : `${nf(value, 0)} ${u}`;
+        box.querySelector("b").hidden = fresh;
+        apply.hidden = !fresh;
+        apply.textContent = fresh ? t("set_to", { n: `${nf(value, 0)} ${u}` }) : "";
+      }
+      if (c.schedule_entity) {
+        const st = S[c.schedule_entity], b = $(".plan"), on = st?.state === "on";
+        b.disabled = !known(st);
+        b.classList.toggle("sel", on);
+        b.querySelector("span").textContent = t(on ? "on" : "off");
+        $(".row small").textContent = c.schedule_hint ?? "";
+      }
+      renderActions(this, c.actions);
+      this._shown = v;
+    }
+  }
+
+  // src/cards/heating.js
+  function stepTarget(value, delta, min, max, step = 0.5) {
+    const n = delta > 0 ? Math.floor(value / step + 0.000001) + 1 : Math.ceil(value / step - 0.000001) - 1;
+    return Math.min(max, Math.max(min, n * step));
+  }
+  var HEATING_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px}
+  .ctl{display:grid;grid-template-columns:1fr auto;gap:8px} .set{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;border-radius:14px;background:rgba(127,127,127,.12);text-align:center}
+  .off .set{opacity:.4} .set b{font-size:17px} .set span{display:block;font-size:11px;opacity:.7}
+  button{all:unset;cursor:pointer;height:48px;display:flex;align-items:center;justify-content:center;border-radius:14px;box-sizing:border-box;-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(127,127,127,.22)} button[disabled]{cursor:default;pointer-events:none}
+  .pow{width:52px;background:rgba(127,127,127,.12)} .on .pow,.ready .pow{background:rgba(var(--c),.85);color:#fff}
+  .bar i{background:#ff7043!important}`;
+
+  class HeatingCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("climate.")) || "" };
+    }
+    parse(config) {
+      return super.parse({ icon: "mdi:radiator", ...config });
+    }
+    watched() {
+      return [this._config.entity, this._config.action_entity];
+    }
+    reload(old) {
+      const a = this._config.action_entity;
+      return a && old?.[a]?.state !== this._hass.states[a]?.state;
+    }
+    getCardSize() {
+      return 5;
+    }
+    forget() {
+      this._periods = this._pending = undefined;
+      clearTimeout(this._send);
+    }
+    build() {
+      const t = this.i.t, c = this._config, root = this.shadowRoot;
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${HEATING_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
+      <div class="main"><div><div class="name">${esc(c.name ?? t("heating_name"))}</div><div class="w"><span class="num"></span><small></small></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div>
+      <div class="strip"></div><div class="ctl"><div class="set"><button class="less" aria-label="${t("lower")}"><ha-icon icon="mdi:minus"></ha-icon></button><div><span>${t("target")}</span><b></b></div><button class="more" aria-label="${t("raise")}"><ha-icon icon="mdi:plus"></ha-icon></button></div>
+      <button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button></div></ha-card>`;
+      root.querySelector("ha-card").onclick = () => this.more(c.entity);
+      root.querySelector(".ctl").onclick = (e) => e.stopPropagation();
+      root.querySelector(".less").onclick = () => this._step(-1);
+      root.querySelector(".more").onclick = () => this._step(1);
+      root.querySelector(".pow").onclick = () => this._hass.callService("climate", "set_hvac_mode", { hvac_mode: this._hass.states[c.entity].state === "off" ? "heat" : "off" }, { entity_id: c.entity });
+    }
+    _unit() {
+      return this._hass.config?.unit_system?.temperature || "°C";
+    }
+    _step(delta) {
+      const at = this._hass.states[this._config.entity].attributes;
+      const from = this._pending ?? at.temperature;
+      if (typeof from !== "number")
+        return;
+      this._pending = stepTarget(from, delta, at.min_temp, at.max_temp, at.target_temp_step || (this._unit() === "°F" ? 1 : 0.5));
+      this.render();
+      clearTimeout(this._send);
+      this._send = setTimeout(() => {
+        const temperature = this._pending;
+        this._hass.callService("climate", "set_temperature", { temperature }, { entity_id: this._config.entity });
+        this._send = setTimeout(() => {
+          this._pending = undefined;
+          this.render();
+        }, 4000);
+      }, 800);
+    }
+    async load() {
+      const id = this._config.action_entity;
+      return id ? dayPeriods(this._hass, id, "heating") : undefined;
+    }
+    loaded(periods) {
+      this._periods = periods ?? this._periods;
+    }
+    render() {
+      const t = this.i.t, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, act = S[c.action_entity], now = Date.now();
+      const lost = !st || st.state === "unavailable" || st.state === "unknown", on = !lost && st.state !== "off";
+      const heating = on && (act && act.state !== "unavailable" && act.state !== "unknown" ? act.state : at.hvac_action) === "heating";
+      const phase = lost ? "lost" : heating ? "warm" : on ? "ready" : "off", target = this._pending ?? at.temperature;
+      const since = heating && act ? Date.parse(act.last_changed) : 0;
+      const text = lost ? t("offline") : at.window_open && on ? t("window_open") : heating ? `${t("heating")}${since ? ` · ${t("since", { time: this.i.hm(since) })} (${this.i.dur(now - since)})` : ""}` : on ? t("heating_ready") : t("off");
+      const num = (v) => typeof v === "number" ? this.i.nf(v, 1) : "–";
+      const v = { cls: `${lost ? "lost" : heating ? "on" : on ? "ready" : "off"} p-${phase}`, phase, text, now: num(at.current_temperature), target: `${num(target)}°`, hum: at.current_humidity ? `${t("humidity")} ${this.i.nf(at.current_humidity, 0)} %` : "", disabled: !on || typeof target !== "number", strip: c.action_entity ? this.i.strip(clip(this._periods, now), now, this._periods ? t("heating_for") : null) : "" };
+      const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
+      if (o.cls !== v.cls) {
+        $("ha-card").className = v.cls;
+        $("ha-card").style.setProperty("--c", COLORS[phase]);
+      }
+      if (o.text !== v.text)
+        $(".pill").textContent = v.text;
+      if (o.now !== v.now)
+        $(".num").textContent = v.now;
+      $(".w small").textContent = this._unit();
+      if (o.hum !== v.hum)
+        $(".hum").textContent = v.hum;
+      if (o.target !== v.target)
+        $(".set b").textContent = v.target;
+      if (o.strip !== v.strip)
+        $(".strip").innerHTML = v.strip;
+      if (o.disabled !== v.disabled)
+        root.querySelectorAll(".set button").forEach((x) => {
+          x.disabled = v.disabled;
+        });
+      $(".pow").disabled = lost;
+      this._shown = v;
+    }
+  }
+
+  // src/cards/car-climate.js
+  var airMode = (on, inside, target) => !on ? "off" : Number.isNaN(inside) || Number.isNaN(target) || Math.abs(target - inside) < 1 ? "keep" : target > inside ? "heat" : "cool";
+  var COLOR3 = { off: "158,158,158", keep: "67,160,71", heat: "255,112,67", cool: "33,150,243" };
+  var CLIMATE_STYLE = `
+  .hum{font-size:12px;opacity:.75;margin-top:2px} .hum:empty{display:none} .off .w{opacity:.8} .on .orb ha-icon{animation:turn 2.4s linear infinite;transform-origin:50% 50%}
+  .ctl{display:grid;grid-template-columns:1fr 104px;gap:8px;margin-bottom:8px} .set{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;border-radius:14px;background:rgba(127,127,127,.12);text-align:center} .set button{background:none;height:48px} .set b{font-size:17px} .set span{display:block;font-size:11px;opacity:.7} .ctl>button{height:48px} .apply{grid-column:1/-1;height:48px;background:rgb(230,120,0);color:#fff} [hidden]{display:none!important}
+  .save{margin-bottom:8px} .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:8px} .sets:empty{display:none} .sets label{display:block;min-width:0;padding:7px 9px;border-radius:12px;background:rgba(127,127,127,.09);cursor:pointer} .sets span{display:block;font-size:11px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .sets select{display:block;width:100%;height:19px;line-height:19px;border-radius:4px;background:none;font-size:12.5px} .sets option{color:#111;background:#fff}
+  @media (prefers-reduced-motion:reduce){.orb ha-icon{animation:none!important}}`;
+
+  class CarClimateCard extends LivingCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass.states).find((e) => e.startsWith("climate.")) || "" };
+    }
+    parse(config) {
+      if (config.settings !== undefined && !Array.isArray(config.settings))
+        throw new Error("settings must be a list");
+      return super.parse({ settings: [], ...config, actions: checkActions(config.actions ?? []) });
+    }
+    watched() {
+      const c = this._config;
+      return [c.entity, c.inside_entity, c.outside_entity, c.running_entity, c.status_entity, c.since_entity, ...c.settings.map((x) => x.entity), ...c.actions.map((a) => a.entity)].filter(Boolean);
+    }
+    getCardSize() {
+      return 6;
+    }
+    forget() {
+      this._target = this._pick = undefined;
+      clearTimeout(this._wait);
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      this.forget();
+    }
+    build() {
+      const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
+      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${BUTTON_STYLE}${ACTION_STYLE}${CLIMATE_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div><div class="main"><div><div class="name">${esc(c.name ?? t("car_climate"))}</div><div class="w"><span class="num"></span><small></small></div><div class="hum"></div></div>${orbHtml("mdi:fan")}</div>
+      <div class="ctl"><div class="set"><button class="less" aria-label="${t("lower")}"><ha-icon icon="mdi:minus"></ha-icon></button><div><span>${t("target")}</span><b></b></div><button class="more" aria-label="${t("raise")}"><ha-icon icon="mdi:plus"></ha-icon></button></div><button class="pow" data-ask="${t("confirm")}"><ha-icon icon="mdi:power"></ha-icon><span></span></button><button class="apply" hidden></button></div>
+      <div class="sets"></div><button class="save apply" hidden></button>${actionsHtml(c.actions, t)}</ha-card>`;
+      $("ha-card").onclick = (e) => {
+        if (!e.target.closest(".ctl,.sets,.acts"))
+          this.more(c.entity);
+      };
+      $(".less").onclick = () => this._step(-1);
+      $(".more").onclick = () => this._step(1);
+      $(".ctl .apply").onclick = () => {
+        const temperature = this._target;
+        if (temperature === undefined)
+          return;
+        this._target = undefined;
+        this.render();
+        this.call("climate", "set_temperature", { temperature });
+      };
+      askFirst($(".pow"), () => {
+        const st = this._hass.states[c.entity];
+        this.call("climate", "set_hvac_mode", { hvac_mode: this._on() ? "off" : (st.attributes.hvac_modes || []).find((m) => m !== "off") ?? "heat_cool" });
+      });
+      bindActions(this, c.actions);
+      $(".sets").onchange = (e) => {
+        this._pick = { id: e.target.dataset.id, option: e.target.value, name: e.target.previousElementSibling.textContent, label: e.target.selectedOptions[0].textContent };
+        this._later();
+        this.render();
+      };
+      $(".save").onclick = () => {
+        const p = this._pick;
+        if (!p)
+          return;
+        this._pick = undefined;
+        this.render();
+        this._hass.callService("select", "select_option", { option: p.option }, { entity_id: p.id });
+      };
+    }
+    _on() {
+      const S = this._hass.states, c = this._config;
+      return known(S[c.entity]) ? S[c.entity].state !== "off" : !oldData(this) && S[c.running_entity]?.state === "on";
+    }
+    _step(delta) {
+      const at = this._hass.states[this._config.entity]?.attributes || {}, from = this._target ?? at.temperature ?? 21;
+      this._target = stepTarget(from, delta, at.min_temp ?? 15, at.max_temp ?? 28, at.target_temp_step || 0.5);
+      this._later();
+      this.render();
+    }
+    _later() {
+      clearTimeout(this._wait);
+      this._wait = setTimeout(() => {
+        this.forget();
+        this.render();
+      }, 15000);
+    }
+    render() {
+      const { t, nf } = this.i, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, unit = S[c.inside_entity]?.attributes.unit_of_measurement ?? this._hass.config?.unit_system?.temperature ?? "°C";
+      const inside = known(S[c.inside_entity]) ? num(S[c.inside_entity]) : parseFloat(at.current_temperature), outside = num(S[c.outside_entity]), target = parseFloat(this._target ?? at.temperature), on = this._on(), mode = airMode(on, inside, target), gone = !st || st.state === "unavailable";
+      const option = (x) => {
+        const id = `opt_${x}`, s = t(id);
+        return s === id ? x : s;
+      };
+      const v = {
+        mode,
+        pill: oldData(this) || t(`air_${mode}`),
+        num: Number.isNaN(inside) ? "–" : nf(inside, 1),
+        unit,
+        hum: Number.isNaN(outside) ? "" : t("outside", { n: `${nf(outside, 1)} ${unit}` }),
+        target: Number.isNaN(target) ? "–" : `${nf(target, 1)}°`,
+        power: t(on ? "turn_off" : "turn_on"),
+        gone,
+        save: this._pick ? `${this._pick.name}: ${this._pick.label} · ${t("confirm")}` : "",
+        apply: this._target === undefined ? "" : t("set_to", { n: `${nf(this._target, 1)}°` }),
+        sets: c.settings.filter((x) => S[x.entity]?.attributes.options).map((x) => {
+          const s = S[x.entity], list = s.attributes.options, chosen = this._pick?.id === x.entity ? this._pick.option : s.state;
+          return `<label><span>${esc(x.name ?? s.attributes.friendly_name ?? x.entity)}</span><select data-id="${esc(x.entity)}"${s.state === "unavailable" ? " disabled" : ""}>${list.includes(chosen) ? "" : '<option value="" selected disabled>–</option>'}${list.map((o) => `<option value="${esc(o)}"${o === chosen ? " selected" : ""}>${esc(option(o))}</option>`).join("")}</select></label>`;
+        }).join("")
+      };
+      const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
+      if (old.mode !== mode) {
+        card.className = on ? "on" : "off";
+        card.style.setProperty("--c", COLOR3[mode]);
+      }
+      for (const [k, q] of [["pill", ".pill"], ["num", ".num"], ["unit", ".w small"], ["hum", ".hum"], ["target", ".set b"], ["power", ".pow span"]])
+        if (old[k] !== v[k])
+          $(q).textContent = v[k];
+      if (old.apply !== v.apply) {
+        $(".ctl .apply").hidden = !v.apply;
+        $(".ctl .apply").textContent = v.apply;
+      }
+      if (old.save !== v.save) {
+        $(".save").hidden = !v.save;
+        $(".save").textContent = v.save;
+      }
+      if (old.gone !== gone)
+        root.querySelectorAll(".ctl button").forEach((b) => {
+          b.disabled = gone;
+        });
+      if (old.sets !== v.sets)
+        $(".sets").innerHTML = v.sets;
+      renderActions(this, c.actions);
+      this._shown = v;
+    }
+  }
+
   // src/cards/door.js
   var DOOR_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px} .state{font-size:1.7em;font-weight:700;line-height:1.3} .bar i{background:rgb(230,140,0)!important}
@@ -1307,116 +2085,9 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
   }
 
-  // src/cards/heating.js
-  function stepTarget(value, delta, min, max, step = 0.5) {
-    const n = delta > 0 ? Math.floor(value / step + 0.000001) + 1 : Math.ceil(value / step - 0.000001) - 1;
-    return Math.min(max, Math.max(min, n * step));
-  }
-  var HEATING_STYLE = `
-  .hum{font-size:12px;opacity:.75;margin-top:2px}
-  .ctl{display:grid;grid-template-columns:1fr auto;gap:8px} .set{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;border-radius:14px;background:rgba(127,127,127,.12);text-align:center}
-  .off .set{opacity:.4} .set b{font-size:17px} .set span{display:block;font-size:11px;opacity:.7}
-  button{all:unset;cursor:pointer;height:48px;display:flex;align-items:center;justify-content:center;border-radius:14px;box-sizing:border-box;-webkit-tap-highlight-color:transparent} button:focus-visible{outline:2px solid rgb(var(--c))} button:active{background:rgba(127,127,127,.22)} button[disabled]{cursor:default;pointer-events:none}
-  .pow{width:52px;background:rgba(127,127,127,.12)} .on .pow,.ready .pow{background:rgba(var(--c),.85);color:#fff}
-  .bar i{background:#ff7043!important}`;
-
-  class HeatingCard extends LivingCard {
-    static getStubConfig(hass) {
-      return { entity: Object.keys(hass.states).find((e) => e.startsWith("climate.")) || "" };
-    }
-    parse(config) {
-      return super.parse({ icon: "mdi:radiator", ...config });
-    }
-    watched() {
-      return [this._config.entity, this._config.action_entity];
-    }
-    reload(old) {
-      const a = this._config.action_entity;
-      return a && old?.[a]?.state !== this._hass.states[a]?.state;
-    }
-    getCardSize() {
-      return 5;
-    }
-    forget() {
-      this._periods = this._pending = undefined;
-      clearTimeout(this._send);
-    }
-    build() {
-      const t = this.i.t, c = this._config, root = this.shadowRoot;
-      root.innerHTML = `<style>${STYLE}${ORB_STYLE}${HEATING_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
-      <div class="main"><div><div class="name">${esc(c.name ?? t("heating_name"))}</div><div class="w"><span class="num"></span><small></small></div><div class="hum"></div></div>${orbHtml(esc(c.icon))}</div>
-      <div class="strip"></div><div class="ctl"><div class="set"><button class="less" aria-label="${t("lower")}"><ha-icon icon="mdi:minus"></ha-icon></button><div><span>${t("target")}</span><b></b></div><button class="more" aria-label="${t("raise")}"><ha-icon icon="mdi:plus"></ha-icon></button></div>
-      <button class="pow" aria-label="${t("toggle")}"><ha-icon icon="mdi:power"></ha-icon></button></div></ha-card>`;
-      root.querySelector("ha-card").onclick = () => this.more(c.entity);
-      root.querySelector(".ctl").onclick = (e) => e.stopPropagation();
-      root.querySelector(".less").onclick = () => this._step(-1);
-      root.querySelector(".more").onclick = () => this._step(1);
-      root.querySelector(".pow").onclick = () => this._hass.callService("climate", "set_hvac_mode", { hvac_mode: this._hass.states[c.entity].state === "off" ? "heat" : "off" }, { entity_id: c.entity });
-    }
-    _unit() {
-      return this._hass.config?.unit_system?.temperature || "°C";
-    }
-    _step(delta) {
-      const at = this._hass.states[this._config.entity].attributes;
-      const from = this._pending ?? at.temperature;
-      if (typeof from !== "number")
-        return;
-      this._pending = stepTarget(from, delta, at.min_temp, at.max_temp, at.target_temp_step || (this._unit() === "°F" ? 1 : 0.5));
-      this.render();
-      clearTimeout(this._send);
-      this._send = setTimeout(() => {
-        const temperature = this._pending;
-        this._hass.callService("climate", "set_temperature", { temperature }, { entity_id: this._config.entity });
-        this._send = setTimeout(() => {
-          this._pending = undefined;
-          this.render();
-        }, 4000);
-      }, 800);
-    }
-    async load() {
-      const id = this._config.action_entity;
-      return id ? dayPeriods(this._hass, id, "heating") : undefined;
-    }
-    loaded(periods) {
-      this._periods = periods ?? this._periods;
-    }
-    render() {
-      const t = this.i.t, c = this._config, S = this._hass.states, st = S[c.entity], at = st?.attributes || {}, act = S[c.action_entity], now = Date.now();
-      const lost = !st || st.state === "unavailable" || st.state === "unknown", on = !lost && st.state !== "off";
-      const heating = on && (act && act.state !== "unavailable" && act.state !== "unknown" ? act.state : at.hvac_action) === "heating";
-      const phase = lost ? "lost" : heating ? "warm" : on ? "ready" : "off", target = this._pending ?? at.temperature;
-      const since = heating && act ? Date.parse(act.last_changed) : 0;
-      const text = lost ? t("offline") : at.window_open && on ? t("window_open") : heating ? `${t("heating")}${since ? ` · ${t("since", { time: this.i.hm(since) })} (${this.i.dur(now - since)})` : ""}` : on ? t("heating_ready") : t("off");
-      const num = (v) => typeof v === "number" ? this.i.nf(v, 1) : "–";
-      const v = { cls: `${lost ? "lost" : heating ? "on" : on ? "ready" : "off"} p-${phase}`, phase, text, now: num(at.current_temperature), target: `${num(target)}°`, hum: at.current_humidity ? `${t("humidity")} ${this.i.nf(at.current_humidity, 0)} %` : "", disabled: !on || typeof target !== "number", strip: c.action_entity ? this.i.strip(clip(this._periods, now), now, this._periods ? t("heating_for") : null) : "" };
-      const root = this.shadowRoot, o = this._shown, $ = (q) => root.querySelector(q);
-      if (o.cls !== v.cls) {
-        $("ha-card").className = v.cls;
-        $("ha-card").style.setProperty("--c", COLORS[phase]);
-      }
-      if (o.text !== v.text)
-        $(".pill").textContent = v.text;
-      if (o.now !== v.now)
-        $(".num").textContent = v.now;
-      $(".w small").textContent = this._unit();
-      if (o.hum !== v.hum)
-        $(".hum").textContent = v.hum;
-      if (o.target !== v.target)
-        $(".set b").textContent = v.target;
-      if (o.strip !== v.strip)
-        $(".strip").innerHTML = v.strip;
-      if (o.disabled !== v.disabled)
-        root.querySelectorAll(".set button").forEach((x) => {
-          x.disabled = v.disabled;
-        });
-      $(".pow").disabled = lost;
-      this._shown = v;
-    }
-  }
-
   // src/cards/media.js
   var CAN = { pause: 1, volume: 4, previous: 16, next: 32, on: 128, off: 256, play: 16384 };
-  var COLOR = { music: "30,185,84", projector: "92,107,220", tv: "0,150,190" };
+  var COLOR4 = { music: "30,185,84", projector: "92,107,220", tv: "0,150,190" };
   var AWAKE = ["on", "idle", "playing", "paused", "buffering"];
   function mediaPhase(state, kind) {
     if (state === "playing" || state === "buffering")
@@ -1449,8 +2120,8 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       return { entity: Object.keys(hass.states).find((e) => e.startsWith("media_player.")) || "" };
     }
     parse(config) {
-      if (config.kind !== undefined && !COLOR[config.kind])
-        throw new Error(`kind must be one of ${Object.keys(COLOR).join(", ")}`);
+      if (config.kind !== undefined && !COLOR4[config.kind])
+        throw new Error(`kind must be one of ${Object.keys(COLOR4).join(", ")}`);
       return super.parse(config);
     }
     reload(old) {
@@ -1468,7 +2139,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const { t } = this.i, c = this._config, root = this.shadowRoot, $ = (q) => root.querySelector(q);
       this._kind = c.kind ?? (this._hass.states[c.entity]?.attributes.device_class === "tv" ? "tv" : "music");
       const button = (k, icon, label) => `<button data-k="${k}" aria-label="${label}" title="${label}"><ha-icon icon="${icon}"></ha-icon></button>`;
-      root.innerHTML = `<style>${STYLE}${RANGE_STYLE}${BUTTON_STYLE}${MEDIA_STYLE}</style><ha-card style="--k:${COLOR[this._kind]}"><div class="glow"></div><div class="pill"></div>
+      root.innerHTML = `<style>${STYLE}${RANGE_STYLE}${BUTTON_STYLE}${MEDIA_STYLE}</style><ha-card style="--k:${COLOR4[this._kind]}"><div class="glow"></div><div class="pill"></div>
       <div class="main"><div><div class="name">${esc(c.name ?? this._hass.states[c.entity]?.attributes.friendly_name ?? t(this._kind))}</div><div class="state"></div><div class="hum"></div></div><div class="art">${ART[this._kind]}</div></div>
       <div class="volume"><ha-icon icon="mdi:volume-high"></ha-icon><input type="range" min="0" max="100" step="1" aria-label="${t("volume")}"><b></b></div><div class="strip"></div>
       <div class="btns">${button("power", "mdi:power", t("toggle"))}${button("previous", "mdi:skip-previous", t("previous"))}${button("play", "mdi:play", t("play_pause"))}${button("next", "mdi:skip-next", t("next"))}</div></ha-card>`;
@@ -1532,7 +2203,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
       if (old.cls !== v.cls) {
         $("ha-card").className = v.cls;
-        $("ha-card").style.setProperty("--c", phase === "lost" ? "219,68,55" : on ? COLOR[this._kind] : "158,158,158");
+        $("ha-card").style.setProperty("--c", phase === "lost" ? "219,68,55" : on ? COLOR4[this._kind] : "158,158,158");
       }
       for (const [k, q] of [["text", ".pill"], ["state", ".state"], ["hum", ".hum"]])
         if (old[k] !== v[k])
@@ -2071,7 +2742,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   }
 
   // src/cards/printer.js
-  var COLOR2 = { printing: "126,87,194", preparing: "255,152,0", paused: "214,140,0", done: "67,160,71", failed: "229,57,53", idle: "158,158,158", lost: "219,68,55" };
+  var COLOR5 = { printing: "126,87,194", preparing: "255,152,0", paused: "214,140,0", done: "67,160,71", failed: "229,57,53", idle: "158,158,158", lost: "219,68,55" };
   function printerPhase(status) {
     const s = String(status ?? "").toLowerCase();
     if (!s || /^(unavailable|offline|disconnected)$/.test(s))
@@ -2090,7 +2761,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   }
   var BOAT = '<path d="M11 47c2 9 5 16 9 20h34c5-4 9-12 11-22l-13 3H13Z"/><path d="M27 31h20v18H27Zm5 5v7h10v-7Z" fill-rule="evenodd"/><path d="M24 26h26v5H24Z"/><path d="M38 17h7v9h-7Z"/>';
   var PRINTER_STYLE = `
-  .hum{font-size:12px;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hum:empty{display:none} .main>div:first-child{min-width:0} .state{font-size:1.7em;font-weight:700;line-height:1.3} .idle .state{opacity:.45} .bar i{background:rgb(${COLOR2.printing})!important}
+  .hum{font-size:12px;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hum:empty{display:none} .main>div:first-child{min-width:0} .state{font-size:1.7em;font-weight:700;line-height:1.3} .idle .state{opacity:.45} .bar i{background:rgb(${COLOR5.printing})!important}
   .orb svg{position:absolute;inset:0;width:100%;height:100%} .ghost{fill:rgba(127,127,127,.18)} .solid{fill:rgb(var(--c));clip-path:inset(var(--cut) 0 0 0);transition:clip-path 1.5s} .bed{stroke:rgba(127,127,127,.7);stroke-width:2.5;stroke-linecap:round}
   .head{transform:translateY(var(--at));transition:transform 1.5s} .nozzle{fill:#78808f} .tip{fill:#ffb74d;opacity:0} .printing .tip{opacity:1} .printing .nozzle-x{animation:pass 2.2s ease-in-out infinite} .preparing .nozzle-x{animation:pass 6s ease-in-out infinite} @keyframes pass{0%,100%{transform:translateX(-17px)}50%{transform:translateX(17px)}}
   .orb.empty .solid,.orb.empty .ghost{opacity:.6}
@@ -2161,7 +2832,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
       if (old.phase !== phase) {
         card.className = `${phase} ${phase === "lost" ? "lost" : phase === "idle" ? "off" : "on"}`;
-        card.style.setProperty("--c", COLOR2[phase]);
+        card.style.setProperty("--c", COLOR5[phase]);
       }
       if (old.cut !== v.cut)
         card.style.setProperty("--cut", v.cut);
@@ -2406,7 +3077,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   }
 
   // src/cards/vacuum.js
-  var COLOR3 = { cleaning: "33,150,243", returning: "0,172,193", paused: "214,140,0", error: "229,57,53", docked: "67,160,71", idle: "158,158,158", lost: "219,68,55" };
+  var COLOR6 = { cleaning: "33,150,243", returning: "0,172,193", paused: "214,140,0", error: "229,57,53", docked: "67,160,71", idle: "158,158,158", lost: "219,68,55" };
   var FINE = new Set(["none", "ok", "off", "unknown", "unavailable", "", "no_error"]);
   var cleanOrder = (segments) => segments.length ? ["send_command", { command: "app_segment_clean", params: [{ segments, repeat: 1 }] }] : ["start", {}];
   var pretty = (s) => {
@@ -2508,7 +3179,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     }
     render() {
       const { t, nf, when } = this.i, c = this._config, S = this._hass.states, st = S[c.entity], now = Date.now(), num = (id) => parseFloat(S[id]?.state);
-      const phase = !st || ["unavailable", "unknown"].includes(st.state) ? "lost" : COLOR3[st.state] ? st.state : "idle", busy = phase === "cleaning" || phase === "returning", ready = phase === "docked" || phase === "idle";
+      const phase = !st || ["unavailable", "unknown"].includes(st.state) ? "lost" : COLOR6[st.state] ? st.state : "idle", busy = phase === "cleaning" || phase === "returning", ready = phase === "docked" || phase === "idle";
       const battery = c.battery_entity ? num(c.battery_entity) : parseFloat(st?.attributes.battery_level), area = num(c.area_entity), time = num(c.time_entity), ended = Date.parse(S[c.finished_entity]?.state), room = S[c.room_entity]?.state;
       const inside = c.rooms.find((r) => r.room === room)?.name ?? room, work = [area > 0 && `${nf(area, area < 10 ? 1 : 0)} m²`, time > 0 && `${nf(time, 0)} min`].filter(Boolean), charging = phase === "docked" && battery < 100;
       const picked = ready ? c.rooms.filter((r) => this._picked.has(r.segment)) : [], life = (x) => num(x.entity);
@@ -2534,7 +3205,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const root = this.shadowRoot, old = this._shown, $ = (q) => root.querySelector(q);
       if (old.cls !== v.cls) {
         $("ha-card").className = v.cls;
-        $("ha-card").style.setProperty("--c", COLOR3[phase]);
+        $("ha-card").style.setProperty("--c", COLOR6[phase]);
         root.querySelectorAll(".btns button").forEach((b) => {
           b.disabled = phase === "lost";
         });
@@ -2578,6 +3249,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
     ["living-forecast-card", ForecastCard, "Living Forecast", "Next hours and days with animated icons"],
     ["living-nanoleaf-card", NanoleafCard, "Living Nanoleaf", "Light panels drawn in the shape of your wall"],
     ["living-plant-card", PlantCard, "Living Plant", "What a plant needs: water, light or fertilizer"],
+    ["living-car-card", CarCard, "Living Car", "An electric car with its battery, range and week"],
+    ["living-car-body-card", CarBodyCard, "Living Car Body", "Doors, windows, tyres and locks of the car"],
+    ["living-car-charge-card", CarChargeCard, "Living Car Charge", "Charging, limits and what it costs"],
+    ["living-car-climate-card", CarClimateCard, "Living Car Climate", "Temperature and heated seats of the car"],
     ["living-vacuum-card", VacuumCard, "Living Vacuum", "Robot vacuum with its map, rooms and spare parts"],
     ["living-media-card", MediaCard, "Living Media", "Projector, TV or music, with what is playing"],
     ["living-printer-card", PrinterCard, "Living 3D Printer", "The print grows layer by layer"],

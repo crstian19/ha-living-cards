@@ -36,6 +36,8 @@ function statistics({ statistic_ids: [id], period }) {
   return Array.from({ length: hours }, (_, i) => ({ start: now - (hours - i) * HOUR, change: daily, state: parseFloat(states[id].state) }));
 }
 function history(id) {
+  const values = all.find((s) => s.values?.[id])?.values[id];
+  if (values) return values.map(([min, v]) => ({ s: String(v), lu: (Date.now() - min * MIN) / 1000 }));
   const [rest, active, ...periods] = all.find((s) => s.states[id])?.history || ['off', 'on'];
   const at = (min) => (Date.now() - min * MIN) / 1000;
   return [{ s: rest, lu: at(24 * 60) }, ...periods.toReversed().flatMap(([from, to]) => [{ s: active, lu: at(from) }, ...(to ? [{ s: rest, lu: at(to) }] : [])])];

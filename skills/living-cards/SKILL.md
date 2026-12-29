@@ -3,7 +3,7 @@ name: living-cards
 description: >-
   Installs the Living Cards (animated Home Assistant dashboard cards: washing machine and other
   appliances, heating, blinds, air purifier, temperature and humidity, presence, batteries, forecast,
-  Nanoleaf panels, plants, robot vacuum, 3D printer, projector, TV and music, doors and windows,
+  Nanoleaf panels, plants, robot vacuum, electric car, 3D printer, projector, TV and music, doors and windows,
   standing desk, dehumidifier) in the user's own Home Assistant and adapts them to
   their home. Use when someone wants these cards, points to the ha-living-cards repository, asks for
   nicer or animated Home Assistant cards, or wants a living-* card changed: other texts, colours,

@@ -50,6 +50,21 @@ export function suggest(states, entities = [], devices = [], areas = []) {
     else if (d === 'binary_sensor' && ['occupancy', 'motion', 'presence'].includes(cls(s)) && !inCar(s)) add(s, 'presence-card', { entity: s.entity_id, lux_entity: sibling(s, (x) => sensor(x, 'illuminance')), name: name(s) });
     else if (d === 'sensor' && KINDS[cls(s)] && a.state_class) add(s, 'metric-card', { entity: s.entity_id, kind: KINDS[cls(s)], name: name(s) });
   }
+  // One set of car cards for each device that has a position and a battery.
+  for (const s of usable.filter((x) => sensor(x, 'battery') && inCar(x))) {
+    const all = siblings(s), find = (d, test) => all.find((x) => domain(x) === d && test.test(x.entity_id))?.entity_id;
+    // Phones have a position and a battery too.
+    if (!find('sensor', /odometer|tpms|ty[ri]e/) && !find('climate', /./)) continue;
+    const status = find('sensor', /(_state|_status)$/), title = deviceName(s) || name(s);
+    add(s, 'car-card', { entity: s.entity_id, name: title, range_entity: find('sensor', /range/), status_entity: status, odometer_entity: find('sensor', /odometer/), power_entity: find('sensor', /charg.*power/), limit_entity: find('sensor', /charge_limit/) || find('number', /charge_limit/) }, 'ask for a photo of the car from the side, for picture');
+    const tyres = ['fl|front_left', 'fr|front_right', 'rl|rear_left', 'rr|rear_right'].map((x) => all.find((y) => sensor(y, 'pressure') && new RegExp(`(${x})(_|$)`).test(y.entity_id))?.entity_id);
+    const lock = find('lock', /./), doors = find('binary_sensor', /doors?(_open)?$/), windows = find('binary_sensor', /windows?(_open)?$/);
+    if (doors || windows || tyres.every(Boolean)) add(s, 'car-body-card', { tyres: tyres.every(Boolean) ? tyres : undefined, doors_entity: doors, windows_entity: windows, trunk_entity: find('binary_sensor', /trunk|boot/), lock_entity: lock, status_entity: status }, 'actions are optional: ask which orders to add');
+    const charging = find('sensor', /charging(_state)?$/), limit = find('number', /charge_limit/);
+    if (charging || limit) add(s, 'car-charge-card', { battery_entity: s.entity_id, charging_entity: charging, power_entity: find('sensor', /charg.*power/), limit_entity: limit, current_entity: find('number', /charg.*current/), status_entity: status }, 'meters need the price of each tariff');
+    const climate = find('climate', /./);
+    if (climate) add(s, 'car-climate-card', { entity: climate, outside_entity: find('sensor', /outside_temp/), inside_entity: find('sensor', /inside_temp/), status_entity: status });
+  }
   const batteries = usable.filter((s) => sensor(s, 'battery') && s.attributes.unit_of_measurement === '%');
   if (batteries.length) out.push({ area: null, state: `${batteries.length} batteries`, config: { type: 'custom:living-battery-card', entities: batteries.map((s) => ({ entity: s.entity_id, name: deviceName(s) || name(s) })) } });
   return out;
