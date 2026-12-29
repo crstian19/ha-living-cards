@@ -506,6 +506,17 @@ test('a car without a status shows when it was read', async ({ page }) => {
   await expect(climate.locator('.num')).toHaveText('On');
 });
 
+test('small readings, unknown climate and a summary sensor', async ({ page }) => {
+  await open(page, 'only=car_plain,car_climate_plain,car_body');
+  await page.evaluate(() => {
+    window.setState('sensor.ev3_use', '0.04'); window.setState('climate.ev3', 'unavailable'); window.setState('binary_sensor.car_windows', 'on');
+    const el = document.querySelector('[data-scene=car_body]'); el.setConfig({ ...el._config, doors_entity: 'binary_sensor.car_windows' });
+  });
+  await expect(card(page, 'car_plain').locator('.cells')).toContainText('0.04');
+  await expect(card(page, 'car_climate_plain').locator('.num')).toHaveText('–');
+  await expect(card(page, 'car_body').locator('.part').first()).toHaveText('Doors1 open');
+});
+
 test('a car without network shows its last values, with their date', async ({ page }) => {
   await open(page, 'only=car_away');
   await expect(card(page, 'car_away').locator('.pill')).toContainText('Offline · last data: yesterday');

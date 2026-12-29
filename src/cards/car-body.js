@@ -11,6 +11,11 @@ export function openState(states) {
 }
 const PER_BAR = { bar: 1, psi: 14.5038, kPa: 100, hPa: 1000, Pa: 1e5 };
 export const tyreRange = (unit) => [2.5, 3.3].map((v) => v * (PER_BAR[unit] ?? 1));
+// A summary sensor next to the list opens with any of them, and must not be counted as one more.
+function partsOf(list, own, S) {
+  const each = Array.isArray(list) && openState(list.map((id) => S[id]));
+  return each?.open ? each : openState(own.map((id) => S[id]));
+}
 export const tyreState = (v, [min, max]) => (Number.isNaN(v) ? 'none' : v < min ? 'low' : v > max ? 'high' : 'fine');
 // A lock sensor is `on` when it is not locked; a lock entity says so in words.
 export const lockedState = (st) => (!known(st) ? null : st.entity_id?.startsWith('lock.') || st.state.includes('lock') ? st.state === 'locked' : st.state === 'off');
@@ -47,7 +52,7 @@ export class CarBodyCard extends LivingCard {
   render() {
     const { t, nf } = this.i, c = this._config, S = this._hass.states, root = this.shadowRoot, $ = (q) => root.querySelector(q);
     const ids = { doors: [...c.doors, c.doors_entity], windows: [...c.windows, c.windows_entity], trunk: [c.trunk_entity], frunk: [c.frunk_entity] };
-    const groups = GROUPS.map(([key, icon]) => { const own = ids[key].filter(Boolean); return { key, icon, id: own.find((id) => known(S[id]) && !['off', 'closed'].includes(S[id].state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) }; }).filter((g) => g.has);
+    const groups = GROUPS.map(([key, icon]) => { const own = ids[key].filter(Boolean); return { key, icon, id: own.find((id) => known(S[id]) && !['off', 'closed'].includes(S[id].state)) ?? own[0], has: own.length > 0, now: partsOf(c[key], own, S) }; }).filter((g) => g.has);
     const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x, i) => tyreState(x, c.tyre_range ?? tyreRange(S[c.tyres[i]]?.attributes.unit_of_measurement)));
     const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes('low') && 'tyre_low', tyres.includes('high') && 'tyre_high'].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
     const word = (g) => (!g.now ? '–' : g.now.open ? (c[g.key]?.length > 1 ? t('n_open', { n: g.now.open }) : t(`open_${g.key}`)) : t(`closed_${g.key}`));

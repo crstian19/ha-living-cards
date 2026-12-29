@@ -1364,7 +1364,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         trip: last - first >= 1 ? t("driven", { n: `${nf(last - first, 0)} ${unit(c.odometer_entity)}` }) : first === undefined ? "" : t("not_driven"),
         cells: (Number.isNaN(km) ? "" : `<div data-e="${esc(c.odometer_entity)}"><span>${t("odometer")}</span><b>${nf(km, 0)} ${esc(unit(c.odometer_entity))}</b></div>`) + (known(S[c.version_entity]) ? `<div data-e="${esc(c.version_entity)}"><span>${S[c.update_entity]?.state === "on" ? t("update_ready") : t("software")}</span><b>${esc(S[c.version_entity].state)}</b></div>` : "") + c.extra.filter((x) => known(S[x.entity])).map((x) => {
           const n = Number(S[x.entity].state);
-          return `<div data-e="${esc(x.entity)}"><span>${esc(x.name)}</span><b>${esc(Number.isNaN(n) ? S[x.entity].state : nf(n, Number.isInteger(n) ? 0 : 1))} ${esc(unit(x.entity))}</b></div>`;
+          return `<div data-e="${esc(x.entity)}"><span>${esc(x.name)}</span><b>${esc(Number.isNaN(n) ? S[x.entity].state : nf(n, Math.min(3, (S[x.entity].state.split(".")[1] ?? "").length)))} ${esc(unit(x.entity))}</b></div>`;
         }).join("")
       };
       const root = this.shadowRoot, shown = this._shown, $ = (q) => root.querySelector(q), card = $("ha-card");
@@ -1450,6 +1450,10 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
   }
   var PER_BAR = { bar: 1, psi: 14.5038, kPa: 100, hPa: 1000, Pa: 1e5 };
   var tyreRange = (unit) => [2.5, 3.3].map((v) => v * (PER_BAR[unit] ?? 1));
+  function partsOf(list, own, S) {
+    const each = Array.isArray(list) && openState(list.map((id) => S[id]));
+    return each?.open ? each : openState(own.map((id) => S[id]));
+  }
   var tyreState = (v, [min, max]) => Number.isNaN(v) ? "none" : v < min ? "low" : v > max ? "high" : "fine";
   var lockedState = (st) => !known(st) ? null : st.entity_id?.startsWith("lock.") || st.state.includes("lock") ? st.state === "locked" : st.state === "off";
   var BODY_STYLE = `
@@ -1498,7 +1502,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
       const ids = { doors: [...c.doors, c.doors_entity], windows: [...c.windows, c.windows_entity], trunk: [c.trunk_entity], frunk: [c.frunk_entity] };
       const groups = GROUPS.map(([key, icon]) => {
         const own = ids[key].filter(Boolean);
-        return { key, icon, id: own.find((id) => known(S[id]) && !["off", "closed"].includes(S[id].state)) ?? own[0], has: own.length > 0, now: openState(own.map((id) => S[id])) };
+        return { key, icon, id: own.find((id) => known(S[id]) && !["off", "closed"].includes(S[id].state)) ?? own[0], has: own.length > 0, now: partsOf(c[key], own, S) };
       }).filter((g) => g.has);
       const locked = lockedState(S[c.lock_entity]), values = c.tyres.map((id) => num(S[id])), tyres = values.map((x, i) => tyreState(x, c.tyre_range ?? tyreRange(S[c.tyres[i]]?.attributes.unit_of_measurement)));
       const issues = [...groups.filter((g) => g.now?.open).map((g) => `${g.key}_open`), tyres.includes("low") && "tyre_low", tyres.includes("high") && "tyre_high"].filter(Boolean), seen = groups.some((g) => g.now) || values.some((x) => !Number.isNaN(x));
@@ -1898,7 +1902,7 @@ console.info('Living Cards 0.1.0'); // x-releaser-pleaser-version
         mode,
         pill: stamp || t(`air_${mode}`),
         word: blind,
-        num: blind ? t(on ? "air_keep" : "air_off") : nf(inside, 1),
+        num: blind ? on || known(st) || known(S[c.running_entity]) ? t(on ? "air_keep" : "air_off") : "–" : nf(inside, 1),
         unit: blind ? "" : unit,
         hum: Number.isNaN(outside) ? "" : t("outside", { n: `${nf(outside, 1)} ${unit}` }),
         target: Number.isNaN(target) ? "–" : `${nf(target, 1)}°`,
