@@ -41,6 +41,21 @@ for (const width of [360, 412, 1280]) {
   }
 }
 
+test('icons stay in the centre, whatever the line height of the font', async ({ page }) => {
+  await open(page, `only=${Object.keys(SCENES).join(',')}`);
+  const off = await page.evaluate(() => {
+    document.body.style.lineHeight = '2.4';
+    const out = [];
+    for (const el of document.querySelectorAll('[data-scene]')) for (const icon of el.shadowRoot.querySelectorAll('ha-icon:only-child')) {
+      const a = icon.shadowRoot.querySelector('svg').getBoundingClientRect(), b = icon.parentElement.getBoundingClientRect();
+      const x = a.left + a.width / 2 - b.left - b.width / 2, y = a.top + a.height / 2 - b.top - b.height / 2;
+      if (a.width && Math.max(Math.abs(x), Math.abs(y)) > 0.1) out.push(`${el.dataset.scene}: ${icon.getAttribute('icon')} ${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    return out;
+  });
+  expect(off).toEqual([]);
+});
+
 test('cards are registered for the card picker', async ({ page }) => {
   await open(page, 'only=washer');
   const cards = await page.evaluate(() => window.customCards.map((c) => ({ ...c, element: !!customElements.get(c.type) })));

@@ -1,4 +1,5 @@
 import { LivingCard, esc } from '../base.js';
+import { ICON_STYLE } from '../styles.js';
 
 const SKY = {
   sunny: ['mdi:weather-sunny', '#ffb300', 'spin'], 'clear-night': ['mdi:weather-night', '#90a4d4', 'sway'], partlycloudy: ['mdi:weather-partly-cloudy', '#f5a623', 'drift'], cloudy: ['mdi:weather-cloudy', '#90a4ae', 'drift'],
@@ -16,6 +17,7 @@ export function isNight(t, sun) {
 }
 
 const STYLE = `
+  ${ICON_STYLE}
   ha-card{padding:14px 12px;cursor:pointer;color:var(--primary-text-color)} .row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px} .row+.row{margin-top:10px;padding-top:12px;border-top:1px solid rgba(127,127,127,.2)}
   .c{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:6px 0;border-radius:12px;font-size:12px} .days .c:first-child{background:rgba(127,127,127,.1)} .c span{opacity:.75;white-space:nowrap} .c b{font-size:14px} .c small{opacity:.6;font-size:12px} .c em{font-style:normal;font-size:10.5px;color:#1e88e5;min-height:13px;white-space:nowrap}
   .c ha-icon{--mdc-icon-size:28px} .hours ha-icon{--mdc-icon-size:22px} .wait{font-size:12px;opacity:.7;text-align:center;padding:10px}

@@ -35,7 +35,11 @@ export const ORB_STYLE = `
   @keyframes blink{50%{opacity:.35}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}`;
 
+// Without this the icon sits on a line of text, and the height of that line depends on the font.
+export const ICON_STYLE = 'ha-icon{display:flex;align-items:center;justify-content:center}';
+
 export const STYLE = `
+  ${ICON_STYLE}
   ha-card{position:relative;padding:16px 20px;cursor:pointer;overflow:hidden;color:var(--primary-text-color);--c:158,158,158;--level:0%}
   ha-card>*{position:relative}
   .glow{position:absolute!important;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;background:radial-gradient(circle at calc(100% - 58px) 82px,rgba(var(--c),.28),transparent 62%)}
