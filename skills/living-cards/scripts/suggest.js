@@ -27,7 +27,7 @@ export function suggest(states, entities = [], devices = [], areas = []) {
       const meters = siblings(s).filter((x) => sensor(x, 'energy') && ['total', 'total_increasing'].includes(x.attributes.state_class));
       if (meters.length && a.state_class) add(s, 'appliance-card', { name: deviceName(s) || name(s), power_entity: s.entity_id, energy_entity: meters[0].entity_id }, meters.length > 1 ? `pick the energy sensor that never goes back to zero: ${meters.map((m) => m.entity_id).join(', ')}` : 'ask what is plugged in');
     } else if (d === 'climate' && !inCar(s)) add(s, 'heating-card', { entity: s.entity_id, name: name(s) });
-    else if (d === 'cover' && a.current_position !== undefined && !inCar(s) && !/window|door|gate|garage/.test(s.entity_id)) {
+    else if (d === 'cover' && a.current_position !== undefined && !inCar(s) && (cls(s) || !/(^|[._])(window|door|gate|garage)s?(_|$)/.test(s.entity_id))) {
       const height = sibling(s, (x) => domain(x) === 'sensor' && ['cm', 'mm', 'm', 'in'].includes(x.attributes.unit_of_measurement));
       if (height) add(s, 'standing-desk-card', { entity: s.entity_id, height_entity: height, name: name(s) }, 'only if it is a desk; min_height and max_height must be measured, height in cm');
       else if (COVERS.includes(cls(s))) add(s, 'blind-card', { entity: s.entity_id, name: name(s) });
