@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "bun build src/index.js --outfile dist/ha-living-cards.js --format iife --target browser",
+    "build": "bun build src/index.js --outfile dist/ha-living-cards.js --format iife --target browser --banner \"console.info('Living Cards $npm_package_version'); // x-releaser-pleaser-version\"",
     "lint": "biome lint --error-on-warnings",
     "test": "bun test test/unit",
     "test:browser": "playwright test",

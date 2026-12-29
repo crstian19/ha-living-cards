@@ -1,0 +1,43 @@
+name: Releaser Pleaser
+
+# Keeps a pull request open with the next version and the changelog, worked out
+# from the Conventional Commits on main. Merging it creates the tag and the
+# release. There is nothing to build after that: HACS takes dist/ from the tag.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [edited, labeled]
+
+concurrency:
+  group: releaser-pleaser
+  cancel-in-progress: true
+
+# Everything is done with the token of the app, limited to this repository.
+permissions: {}
+
+jobs:
+  releaser-pleaser:
+    # Pull request events only matter for the release one (edited notes, labels).
+    # The second condition leaves out forks, which could use the same branch name.
+    if: >-
+      github.event_name == 'push' ||
+      (github.head_ref == 'releaser-pleaser--branches--main' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # With GITHUB_TOKEN the release pull request would not start the CI, and
+      # main does not accept a pull request without it.
+      - name: Generate release token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASER_APP_PRIVATE_KEY }}
+      - uses: apricote/releaser-pleaser@93a3e2c401320206dcd9a9b7a5bbc0850072b3c6 # v0.9.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          updaters: packagejson
+          extra-files: |
+            dist/ha-living-cards.js

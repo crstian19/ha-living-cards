@@ -1,4 +1,6 @@
+console.info('Living Cards 0.0.0'); // x-releaser-pleaser-version
 (() => {
+
   // src/history.js
   var BUCKET = 5 * 60000;
   var DAY = 24 * 3600000;

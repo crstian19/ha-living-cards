@@ -99,6 +99,8 @@ This changes the skill only. To update or remove the cards, ask your agent befor
 
 After an update, raise the number after `?v=` so phones do not keep the old file.
 
+The browser console shows the version that is running, such as `Living Cards 0.1.0`. What changed in each one is in the [releases](https://github.com/crstian19/ha-living-cards/releases).
+
 ## Options for every card
 
 | Option | Default | Description |
@@ -377,6 +379,8 @@ bun run screenshots   # renders assets/ again, needs ffmpeg
 Run `bun run build` before a commit: `dist/` is part of the repository because Home Assistant loads it from there. The demo takes `?theme=dark`, `?lang=es`, `?night` and `?only=washer,blind`.
 
 To add a language, copy the `en` block in [`src/i18n.js`](src/i18n.js). A test checks that nothing is missing.
+
+Versions follow the [commit messages](https://www.conventionalcommits.org): `feat` raises the minor and `fix` the patch. Every push to `main` updates a pull request with the next version and its notes, and merging it publishes the release. Do not edit the version or `CHANGELOG.md` by hand.
 
 ## Credits
 
