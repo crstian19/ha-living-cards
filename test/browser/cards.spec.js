@@ -231,6 +231,19 @@ test('a plant says what it needs, and looks like it', async ({ page }) => {
   await expect(pill('plant_dry')).toHaveText('Offline');
 });
 
+test('the photo of the plant is used, unless there is none', async ({ page }) => {
+  await open(page, 'only=plant,plant_dry,plant_watered');
+  const orb = (id) => card(page, id).locator('.orb');
+  await expect(orb('plant_watered')).toHaveClass('orb photo');
+  await expect(orb('plant_watered').locator('.drawing')).toBeHidden();
+  await expect(orb('plant')).toHaveClass('orb');
+  await page.evaluate(() => window.setState('plant.juniper', null, { entity_picture: '/missing.jpg' }));
+  await expect(orb('plant_dry')).toHaveClass('orb'); // `shape` asks for the drawing
+  await page.evaluate(() => window.setState('plant.monstera', null, { entity_picture: '/missing.jpg' }));
+  await expect(orb('plant')).toHaveClass('orb');
+  await expect(orb('plant').locator('.drawing')).toBeVisible();
+});
+
 test('each part of a plant opens its own details', async ({ page }) => {
   await open(page, 'only=plant');
   await page.evaluate(() => { window.opened = []; document.addEventListener('hass-more-info', (e) => window.opened.push(e.detail.entityId)); });

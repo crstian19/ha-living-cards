@@ -23,13 +23,13 @@ const orb = (id, power, extra = {}) => ({
 });
 
 // Soil moisture falls day after day until somebody waters the plant.
-const plant = (id, name, { soil, light, food, wateredDays, problems = [], lux = 5200, shape, next }) => {
+const plant = (id, name, { soil, light, food, wateredDays, problems = [], lux = 5200, shape, next, picture }) => {
   const s = (key) => `sensor.${id}_${key}`, water = `event.${id}_watered`, last = Date.now() - wateredDays * 24 * HOUR;
   const at = (days) => (days <= wateredDays ? soil + ((58 - soil) * days) / wateredDays : Math.min(58, 19 + (days - wateredDays) * 3.2));
   return {
     type: 'plant', config: { entity: `plant.${id}`, ...(shape ? { shape } : {}) },
     states: {
-      [`plant.${id}`]: st(problems.length ? 'problem' : 'ok', { friendly_name: name, problems: problems.map(([sensor_type, status]) => ({ sensor_type, status })) }),
+      [`plant.${id}`]: st(problems.length ? 'problem' : 'ok', { friendly_name: name, ...(picture ? { entity_picture: picture } : {}), problems: problems.map(([sensor_type, status]) => ({ sensor_type, status })) }),
       [s('soil')]: st(soil), [s('lux')]: st(lux), [s('dli')]: st(light), [s('food')]: st(food), [water]: st(new Date(last).toISOString()),
       [s('next')]: st(new Date(Date.now() + (next ?? 3) * 24 * HOUR).toISOString(), { confident: next !== undefined }),
     },
@@ -37,6 +37,9 @@ const plant = (id, name, { soil, light, food, wateredDays, problems = [], lux = 
     soil: Array.from({ length: 14 * 24 }, (_, i) => ({ start: Date.now() - (14 * 24 - i) * HOUR, mean: at(14 - i / 24) })),
   };
 };
+
+const BLADES = Array.from({ length: 9 }, (_, i) => `<path d="M32 66Q${32 + (i - 4) * 6} 34 ${32 + (i - 4) * 10} ${14 + Math.abs(i - 4) * 5}" stroke="${i % 2 ? '#2e7d32' : '#7cb342'}"/>`).join('');
+const PHOTO = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><radialGradient id="g" cx=".35" cy=".25"><stop stop-color="#dcedc8"/><stop offset="1" stop-color="#33691e"/></radialGradient><path d="M0 0h64v64H0z" fill="url(#g)"/><g fill="none" stroke-width="5" stroke-linecap="round">${BLADES}</g></svg>`)}`;
 
 export const SCENES = {
   washer: washer('washer', 420, 48 * MIN),
@@ -63,7 +66,7 @@ export const SCENES = {
   desk_sitting: desk('desk_sitting', 72.5),
   plant: plant('monstera', 'Monstera', { soil: 38, light: 14.2, food: 820, wateredDays: 4, next: 1 }),
   plant_dry: plant('juniper', 'Juniper', { soil: 11, light: 4.1, food: 290, wateredDays: 12, problems: [['conductivity', 'Low'], ['dli', 'Low'], ['moisture', 'Low']], lux: 600, shape: 'bonsai' }),
-  plant_watered: plant('fern', 'Fern', { soil: 56, light: 12, food: 1100, wateredDays: 0.03 }),
+  plant_watered: plant('fern', 'Fern', { soil: 56, light: 12, food: 1100, wateredDays: 0.03, picture: PHOTO }),
   orb_dry: orb('dry', 310),
   orb_clothes: orb('clothes', 310, { clothes: 'on' }),
   orb_idle: orb('idle', 40),

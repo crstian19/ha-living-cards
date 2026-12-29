@@ -293,15 +293,15 @@ Needs the [Plant Monitor](https://github.com/Olen/homeassistant-plant) integrati
 ```yaml
 type: custom:living-plant-card
 entity: plant.juniper
-shape: bonsai
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `entity` | **Required** | Plant of the integration |
-| `shape` | `leafy` | Drawing in the circle: `leafy` or `bonsai` |
+| `picture` | Photo of the plant | Another photo for the circle, such as `/local/juniper.jpg` |
+| `shape` | | A drawing instead of the photo: `leafy` or `bonsai` |
 
-- The water in the circle is the moisture of the soil. The plant droops when it is thirsty, the sun comes out when it gets enough light, and it rains for two hours after a watering.
+- The blue ring is the moisture of the soil; in the drawings it is water. The plant fades when it is thirsty, the sun comes out when it gets enough light, and it rains for two hours after a watering.
 - The line shows the last 14 days of moisture over the ideal range, so waterings are the jumps.
 - Light is the sum of the last 24 hours. A reading outside its range is shown as a share of the limit: *38 % of the minimum*.
 - The next watering appears only when the integration trusts its own forecast.

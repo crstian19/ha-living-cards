@@ -33,11 +33,14 @@ const SHAPES = {
 
 const PLANT_STYLE = `
   .hum{font-size:12px;opacity:.75;margin-top:2px}
-  .orb svg{position:absolute;inset:0;width:76px;height:76px;overflow:visible} .leaf{fill:#43a047} .leaf:nth-of-type(even){fill:#66bb6a} .stem{fill:none;stroke:#388e3c;stroke-width:2.5;stroke-linecap:round}
+  .orb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible} .leaf{fill:#43a047} .leaf:nth-of-type(even){fill:#66bb6a} .stem{fill:none;stroke:#388e3c;stroke-width:2.5;stroke-linecap:round}
   .trunk{fill:none;stroke:#8d6e63;stroke-width:5;stroke-linecap:round} .trunk.thin{stroke-width:2.8} .pads{fill:#388e3c} .pads.light{fill:#66bb6a} .pot{fill:#c1694f} .rim{fill:#d9826a}
   .top-growth{transform-box:view-box;transform-origin:38px 56px;transition:transform 2s,filter 2s;animation:sway 6s ease-in-out infinite} @keyframes sway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
   .dry .top-growth{animation:none;transform:rotate(9deg) scaleY(.86);filter:sepia(.75) saturate(.9) brightness(.95)} .lost .top-growth{animation:none;filter:grayscale(1)} .lost .pot,.lost .rim{filter:grayscale(1)}
   .soil{position:absolute;left:0;right:0;bottom:0;height:var(--level);background:rgba(${BLUE},.32);border-top:2px solid rgba(${BLUE},.65);transition:height 1.5s} .lost .soil{display:none}
+  .orb.photo{width:96px;height:96px} .photo img{position:absolute;inset:7px;width:82px;height:82px;border-radius:50%;object-fit:cover;transition:filter 2s} .dry .photo img{filter:sepia(.55) saturate(.7)} .lost .photo img{filter:grayscale(1);opacity:.5}
+  .orb:not(.photo) img,.orb:not(.photo) .ring,.photo .drawing,.photo .soil{display:none} .on .orb.photo{box-shadow:none}
+  .ring{fill:none;stroke-width:4} .ring circle{stroke:rgba(127,127,127,.22)} .ring .level{stroke:rgb(${BLUE});stroke-linecap:round;stroke-dasharray:var(--dash) 100;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dasharray 1.5s} .lost .ring .level{display:none}
   .sun{position:absolute;top:9px;right:12px;width:12px;height:12px;border-radius:50%;background:#ffc107;opacity:0;transition:opacity 2s} .bright .sun{opacity:1;animation:shine 3s ease-in-out infinite} @keyframes shine{0%,100%{box-shadow:0 0 0 2px rgba(255,193,7,.25)}50%{box-shadow:0 0 0 6px rgba(255,193,7,.25)}}
   .fresh .fx i{top:4px;width:4px;height:8px;border-radius:50% 50% 50% 50%/70% 70% 40% 40%;background:rgb(${BLUE});animation:drop 1.7s ease-in infinite} @keyframes drop{0%{transform:translateY(-8px);opacity:0}20%{opacity:.95}80%{opacity:.8}100%{transform:translateY(50px);opacity:0}}
   .chart{display:block;width:100%;height:46px;border-radius:7px;background:rgba(127,127,127,.1)} .chart rect{fill:rgba(${GREEN},.2)} .chart path{fill:none;stroke:rgb(${BLUE});stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
@@ -48,7 +51,7 @@ export class PlantCard extends LivingCard {
   static getStubConfig(hass) { return { entity: Object.keys(hass.states).find((id) => id.startsWith('plant.')) || '' }; }
   parse(config) {
     if (config.shape !== undefined && !SHAPES[config.shape]) throw new Error(`shape must be one of ${Object.keys(SHAPES).join(', ')}`);
-    return super.parse({ shape: 'leafy', ...config });
+    return super.parse(config);
   }
   getCardSize() { return 4; }
   forget() { this._info = this._hours = undefined; }
@@ -57,8 +60,10 @@ export class PlantCard extends LivingCard {
   build() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>${STYLE}${ORB_STYLE}${PLANT_STYLE}</style><ha-card><div class="glow"></div><div class="pill"></div>
-      <div class="main"><div><div class="name"></div><div class="w"><span class="num"></span><small>%</small></div><div class="hum">${this.i.t('soil_moisture')}</div></div><div class="orb"><div class="soil"></div><div class="sun"></div><svg viewBox="0 0 76 76">${SHAPES[this._config.shape]}</svg><div class="fx"><i></i><i></i><i></i><i></i><i></i></div></div></div>
+      <div class="main"><div><div class="name"></div><div class="w"><span class="num"></span><small>%</small></div><div class="hum">${this.i.t('soil_moisture')}</div></div><div class="orb"><div class="soil"></div><svg class="drawing" viewBox="0 0 76 76">${SHAPES[this._config.shape] || SHAPES.leafy}</svg><img alt=""><svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="35.5"/><circle class="level" cx="38" cy="38" r="35.5" pathLength="100"/></svg><div class="sun"></div><div class="fx"><i></i><i></i><i></i><i></i><i></i></div></div></div>
       <div class="history"></div><div class="cells"></div></ha-card>`;
+    // Photos often come from the internet: without it, the drawing takes over.
+    root.querySelector('img').onerror = () => root.querySelector('.orb').classList.remove('photo');
     root.querySelector('ha-card').onclick = (e) => this.more(e.target.closest('[data-e]')?.dataset.e || this._config.entity);
   }
   async load() {
@@ -76,6 +81,7 @@ export class PlantCard extends LivingCard {
     const cls = [lost ? 'lost' : 'on', bad.moisture === 'low' && 'dry', !lost && now - watered < FRESH && 'fresh', !lost && this._value('illuminance') >= parseFloat(info.illuminance?.min) && 'bright'].filter(Boolean).join(' ');
     const text = lost ? t('offline') : kinds.length ? kinds.slice(0, 2).map((k) => t(`plant_${k}_${bad[k]}`)).join(' · ') + (kinds.length > 2 ? ` +${kinds.length - 2}` : '') : st.state === 'problem' ? t('plant_check') : t('plant_ok');
     this._paint({
+      picture: this._config.picture ?? (this._config.shape ? '' : st?.attributes.entity_picture ?? this._shown?.picture ?? ''),
       cls, text, color: lost ? LOST : bad.moisture ? RED : kinds.length || st.state === 'problem' ? AMBER : GREEN, name: this._config.name ?? st?.attributes.friendly_name ?? t('plant'),
       num: Number.isNaN(soil) ? '–' : nf(soil, 0), level: Math.min(100, Math.max(0, soil || 0)), history: lost ? '' : this._history(lo, hi, soil, now), cells: lost ? '' : this._light(bad) + this._food(bad) + this._water(watered, now),
     });
@@ -115,7 +121,8 @@ export class PlantCard extends LivingCard {
     const root = this.shadowRoot, card = root.querySelector('ha-card'), old = this._shown || {};
     if (old.cls !== v.cls) card.className = v.cls;
     if (old.color !== v.color) card.style.setProperty('--c', v.color);
-    if (old.level !== v.level) card.style.setProperty('--level', `${v.level}%`);
+    if (old.level !== v.level) { card.style.setProperty('--level', `${v.level}%`); card.style.setProperty('--dash', v.level); }
+    if ((old.picture ?? '') !== v.picture) { root.querySelector('.orb').classList.toggle('photo', !!v.picture); if (v.picture) root.querySelector('img').src = v.picture; else root.querySelector('img').removeAttribute('src'); }
     for (const [key, selector] of [['text', '.pill'], ['name', '.name'], ['num', '.num']]) if (old[key] !== v[key]) root.querySelector(selector).textContent = v[key];
     for (const key of ['history', 'cells']) if (old[key] !== v[key]) root.querySelector(`.${key}`).innerHTML = v[key];
     this._shown = v;
