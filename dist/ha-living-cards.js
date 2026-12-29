@@ -948,8 +948,10 @@
           this.render();
       };
       this._subs = ["daily", "hourly"].map((type) => this._hass.connection.subscribeMessage((m) => receive(type, m.forecast), { type: "weather/subscribe_forecast", forecast_type: type, entity_id: this._config.entity }).catch((err) => {
-        console.warn("living-forecast-card: subscription failed", err);
         receive(type, []);
+        if (err?.code === "forecast_not_supported")
+          return;
+        console.warn("living-forecast-card: subscription failed", err);
         this._again();
       }));
     }
