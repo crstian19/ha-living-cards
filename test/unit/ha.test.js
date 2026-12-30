@@ -207,10 +207,11 @@ describe('ha.js', () => {
     await run(['apply']);
     expect(home.dashboards['my-home']).toEqual(edited);
   });
-  test('cards from HACS are not registered twice', async () => {
-    home.resources.push({ id: 'h', url: '/hacsfiles/ha-living-cards/ha-living-cards.js?hacstag=1' });
+  test.each(['/hacsfiles/ha-living-cards/ha-living-cards.js?hacstag=1', '/local/community/ha-living-cards/ha-living-cards.js?v=1'])('cards from a store are not registered twice: %s', async (url) => {
+    home.resources.push({ id: 'h', url });
     write('my-home', edited);
-    await run(['apply', '--www', www()], { ok: false });
+    expect(await run(['check'])).toContain('installed from the Marketplace or HACS');
+    expect(await run(['apply', '--www', www()], { ok: false })).toContain('Remove them there');
     await run(['apply']);
     expect([home.resources.length, home.dashboards['my-home']]).toEqual([2, edited]);
   });
