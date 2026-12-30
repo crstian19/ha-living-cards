@@ -100,7 +100,9 @@ Home Assistant 2026.11 and later:
 
 1. In **Settings → Marketplace**, select **Add from link**.
 2. Paste `https://github.com/crstian19/ha-living-cards` and select **Add**. The first time, it asks you to connect a GitHub account.
-3. Open *Living Cards*, install it and reload the browser.
+3. Search for *Living Cards*, install it and reload the browser.
+
+If the cards show *Configuration error* on a new Home Assistant, restart it once. It only serves the folder of the cards if it was there at startup.
 
 ### With HACS
 
