@@ -6,12 +6,12 @@
   "type": "module",
   "scripts": {
     "build": "bun build src/index.js --outfile dist/ha-living-cards.js --format iife --target browser --banner \"console.info('Living Cards $npm_package_version'); // x-releaser-pleaser-version\"",
-    "lint": "bun lint --no-script --max-warnings=0",
+    "lint:js": "bun lint --max-warnings=0",
     "test": "bun test test/unit",
     "test:browser": "playwright test",
     "demo": "bun scripts/serve.js",
     "screenshots": "bun run build && bun scripts/screenshots.js",
-    "check": "bun run lint && bun run test && bun run build && bun run test:browser"
+    "check": "bun run lint:js && bun run test && bun run build && bun run test:browser"
   },
   "devDependencies": {
     "@mdi/js": "7.4.47",

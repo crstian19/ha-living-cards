@@ -5,7 +5,7 @@ pre-commit:
       run: gitleaks protect --staged --redact
     lint:
       glob: "*.{js,json}"
-      run: bun run lint
+      run: bun run lint:js
     test:
       run: bun run test
 

@@ -24,7 +24,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - run: bun run lint
+      - run: bun run lint:js
       - run: bun run test
       - name: The committed bundle matches the sources
         run: bun run build && git diff --exit-code dist
