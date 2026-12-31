@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.1](https://github.com/crstian19/ha-living-cards/releases/tag/v0.2.1)
+
+[Compare to previous version](https://github.com/crstian19/ha-living-cards/compare/v0.2.0...v0.2.1)
+
+### Bug Fixes
+
+- **skill**: recognise cards installed from the Marketplace (#10) ([3eacce8](https://github.com/crstian19/ha-living-cards/commit/3eacce8c18b285cf720ce1da74f4860f3126611c))
+
 ## [v0.2.0](https://github.com/crstian19/ha-living-cards/releases/tag/v0.2.0)
 
 [Compare to previous version](https://github.com/crstian19/ha-living-cards/compare/v0.1.0...v0.2.0)
