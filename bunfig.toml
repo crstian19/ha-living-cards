@@ -1,0 +1,13 @@
+# `bun lint` starts from Bun's default rules. These are the ones they leave off
+# and that this code already follows.
+[lint]
+# The bundle is generated.
+ignorePatterns = ["/dist/"]
+
+[lint.rules]
+"eqeqeq" = "error"
+"no-eval" = "error"
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"radix" = "error"
