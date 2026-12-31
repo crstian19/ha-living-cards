@@ -630,7 +630,7 @@ clothes_entity: input_boolean.drying_clothes
 
 ## Development
 
-Needs [Bun](https://bun.sh).
+Needs [Bun](https://bun.sh) 1.5 or newer: the linter is `bun lint`.
 
 ```bash
 bun install

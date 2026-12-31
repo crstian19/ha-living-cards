@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "bun build src/index.js --outfile dist/ha-living-cards.js --format iife --target browser --banner \"console.info('Living Cards $npm_package_version'); // x-releaser-pleaser-version\"",
-    "lint": "biome lint --error-on-warnings",
+    "lint": "bun lint --no-script --max-warnings=0",
     "test": "bun test test/unit",
     "test:browser": "playwright test",
     "demo": "bun scripts/serve.js",
@@ -14,7 +14,6 @@
     "check": "bun run lint && bun run test && bun run build && bun run test:browser"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
     "@mdi/js": "7.4.47",
     "@playwright/test": "1.66.1",
     "lefthook": "2.3.3"
