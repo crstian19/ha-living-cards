@@ -94,7 +94,19 @@ npx skills remove living-cards -g
 
 This changes the skill only. To update or remove the cards, ask your agent before you remove the skill.
 
+### With the Marketplace
+
+Home Assistant 2026.11 and later:
+
+1. In **Settings → Marketplace**, select **Add from link**.
+2. Paste `https://github.com/crstian19/ha-living-cards` and select **Add**. The first time, it asks you to connect a GitHub account.
+3. Search for *Living Cards*, install it and reload the browser.
+
+If the cards show *Configuration error* on a new Home Assistant, restart it once. It only serves the folder of the cards if it was there at startup.
+
 ### With HACS
+
+Home Assistant 2026.10 and older:
 
 1. In HACS, open **⋮ → Custom repositories**.
 2. Add `https://github.com/crstian19/ha-living-cards` with the type **Dashboard**.

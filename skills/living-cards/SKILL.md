@@ -168,8 +168,8 @@ bun run check       # lint, tests, build and browser tests at three widths
 `preview` uses `dist/`, so run `bun run build` first. Then steps 4 and 5: `apply` raises the `?v=` number so that
 browsers take the new file. Commit `src/` and `dist/` together.
 
-If the cards came from HACS, the next update there overwrites local code. To keep changes, remove them from
-HACS and install from the clone. Something useful for everybody (a language, a new card, a bug) is welcome as a
+If the cards came from the Marketplace or HACS, the next update there overwrites local code. To keep changes, remove them
+there and install from the clone. Something useful for everybody (a language, a new card, a bug) is welcome as a
 pull request: offer it, with nothing from their home in it.
 
 ## Update and remove

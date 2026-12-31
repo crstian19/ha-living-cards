@@ -102,6 +102,8 @@ export function* living(x) {
   for (const y of Object.values(x)) yield* living(y);
 }
 export const entitiesOf = (x) => [...new Set(typeof x === 'string' ? (/^[a-z_]+\.[a-z0-9_]+$/.test(x) ? [x] : []) : x && typeof x === 'object' ? Object.values(x).flatMap(entitiesOf) : [])];
+// HACS served its cards from /hacsfiles. The Marketplace that replaced it in 2026.11 uses /local/community.
+const fromStore = (url = '') => /^\/(hacsfiles|local\/community)\//.test(url);
 const served = async (server) => { const r = await fetch(`${server}/local/${BUNDLE}?t=${Date.now()}`); return r.ok ? digest(Buffer.from(await r.arrayBuffer())) : null; };
 // Entities of the living cards that Home Assistant does not know, leaving out the ones the old dashboard already had.
 const missing = (states, config, old) => {
@@ -117,7 +119,7 @@ async function check(home, api) {
   if (year * 12 + month < 2026 * 12 + 5) console.log('TOO OLD: the cards need 2026.5 or newer');
   console.log(`language ${config.language}, currency ${config.currency}, temperature in ${config.unit_system.temperature}`);
   if (!resource) return console.log('cards: not installed');
-  if (resource.url.startsWith('/hacsfiles/')) return console.log(`cards: installed with HACS (${resource.url}). HACS replaces local changes to the code on every update.`);
+  if (fromStore(resource.url)) return console.log(`cards: installed from the Marketplace or HACS (${resource.url}). It replaces local changes to the code on every update.`);
   const now = await served(home.server);
   console.log(`cards: ${resource.url}, ${now === null ? 'but the FILE IS MISSING' : now === digest(localBundle()) ? 'same as this clone' : 'different from this clone'}`);
 }
@@ -186,13 +188,13 @@ async function apply(home, api, { values }) {
   }
   if (create.length > 1) stop('--create makes one dashboard at a time');
 
-  const resource = await api.resource(), hacs = resource?.url.startsWith('/hacsfiles/');
-  if (hacs && values.www) stop('The cards come from HACS. Remove them there before using a local file.');
+  const resource = await api.resource(), hacs = fromStore(resource?.url);
+  if (hacs && values.www) stop('The cards come from the Marketplace or HACS. Remove them there before using a local file.');
   if (values.www && !fs.existsSync(path.join(values.www, '..', 'configuration.yaml'))) stop(`${values.www} is not the www folder next to configuration.yaml`);
   const now = hacs ? null : await served(server), hash = digest(data), installed = fs.existsSync(stateFile) ? readJson(stateFile).hash : null;
   if (!hacs && now !== hash && !values.www) stop(`${server}/local/${BUNDLE} ${now ? 'is another version' : 'does not exist'}. Copy ${DIST} to the config/www folder of Home Assistant and run this again. If www is new, restart Home Assistant once.`);
   const register = !hacs && (!resource || now !== hash || installed !== hash);
-  console.log(`cards: ${hacs ? 'from HACS' : register ? (resource ? 'new version' : 'to register') : 'unchanged'}; dashboards: ${Object.keys(wanted).map((n) => n + (create.includes(n) ? ' (new)' : '')).join(', ') || 'none'}`);
+  console.log(`cards: ${hacs ? 'from the Marketplace or HACS' : register ? (resource ? 'new version' : 'to register') : 'unchanged'}; dashboards: ${Object.keys(wanted).map((n) => n + (create.includes(n) ? ' (new)' : '')).join(', ') || 'none'}`);
   if (values['dry-run']) return console.log('dry run: nothing changed');
 
   if (values.www && now !== hash) {
